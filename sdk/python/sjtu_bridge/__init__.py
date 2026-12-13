@@ -10,14 +10,15 @@ import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, BinaryIO, Callable, Iterator, TypedDict, cast
+from typing import Any, BinaryIO, Callable, Iterator, TypedDict
 
 from ._session import BridgeError, Session
+from .generated import AssignmentPage, CampusPage, CanvasPage, GeneratedReads
 from .models import (
     AgendaSeries,
-    AssignmentPage,
-    CampusPage,
-    CanvasPage,
+    Scope,
+    CourseQuery,
+    CampusQuery,
     Capability,
     Object,
     Page,
@@ -48,31 +49,6 @@ __all__ = [
 class Invocation(TypedDict):
     capability: str
     input: Object
-
-
-class _OptionalScope(TypedDict, total=False):
-    cursor: str
-
-
-class Scope(_OptionalScope):
-    account_ref: str
-    view: str
-    limit: int
-
-
-class CourseQuery(Scope):
-    course_ref: str
-
-
-class _Filters(TypedDict, total=False):
-    begin: str
-    end: str
-    query: str
-    states: list[str]
-
-
-class CampusQuery(Scope, _Filters):
-    resource_ref: str
 
 
 @dataclass(frozen=True)
@@ -112,7 +88,7 @@ class Checkpoint:
     prefix_sha256: str
 
 
-class Client:
+class Client(GeneratedReads):
     def __init__(self, executable: str | Path, connection: str | Path, *, timeout: float = 30):
         if not connection:
             raise BridgeError("CLIENT_UNAUTHORIZED", "Connection file required")
@@ -197,30 +173,6 @@ class Client:
         return self._session.request(
             "agenda", {"sources": sources, "max_pages": max_pages}, list[AgendaSeries]
         )
-
-    def assignments(self, q: CourseQuery) -> AssignmentPage:
-        return cast(AssignmentPage, self.page("canvas.assignments.list", dict(q)))
-
-    def courses(self, q: Scope) -> CanvasPage:
-        return cast(CanvasPage, self.page("canvas.courses.list", dict(q)))
-
-    def canvas_todo(self, q: CourseQuery) -> CanvasPage:
-        return cast(CanvasPage, self.page("canvas.todo.list", dict(q)))
-
-    def timetable(self, q: CampusQuery) -> CampusPage:
-        return cast(CampusPage, self.page("learning.timetable.list", dict(q)))
-
-    def terms(self, q: CampusQuery) -> CampusPage:
-        return cast(CampusPage, self.page("learning.timetable.terms", dict(q)))
-
-    def exams(self, q: CampusQuery) -> CampusPage:
-        return cast(CampusPage, self.page("learning.exams.list", dict(q)))
-
-    def registrations(self, q: CampusQuery) -> CampusPage:
-        return cast(CampusPage, self.page("development.activities.registrations", dict(q)))
-
-    def calendar_events(self, q: CampusQuery) -> CampusPage:
-        return cast(CampusPage, self.page("digital.calendar.events", dict(q)))
 
     def request_content(self, capability: str, inputs: Object) -> Content:
         return Content._parse(

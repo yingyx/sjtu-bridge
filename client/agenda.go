@@ -95,25 +95,3 @@ func typedPage[T any](ctx context.Context, c *Client, id string, q any) (T, erro
 	}
 	return result, nil
 }
-
-func (c *Client) Timetable(ctx context.Context, q contracts.CampusQuery) (contracts.CampusResponse, error) {
-	return typedPage[contracts.CampusResponse](ctx, c, contracts.TimetableCapability, q)
-}
-func (c *Client) Exams(ctx context.Context, q contracts.CampusQuery) (contracts.CampusResponse, error) {
-	return typedPage[contracts.CampusResponse](ctx, c, contracts.ExamsCapability, q)
-}
-func (c *Client) Terms(ctx context.Context, q contracts.CampusQuery) (contracts.CampusResponse, error) {
-	return typedPage[contracts.CampusResponse](ctx, c, contracts.TimetableTermsCapability, q)
-}
-func (c *Client) CalendarEvents(ctx context.Context, q contracts.CampusQuery) (contracts.CampusResponse, error) {
-	return typedPage[contracts.CampusResponse](ctx, c, contracts.CalendarEventsCapability, q)
-}
-func (c *Client) Registrations(ctx context.Context, q contracts.CampusQuery) (contracts.CampusResponse, error) {
-	return typedPage[contracts.CampusResponse](ctx, c, contracts.ActivityRegistrationsCapability, q)
-}
-func (c *Client) Courses(ctx context.Context, q contracts.CanvasQuery) (contracts.CanvasResponse, error) {
-	return typedPage[contracts.CanvasResponse](ctx, c, "canvas.courses.list", q)
-}
-func (c *Client) CanvasTodo(ctx context.Context, q contracts.CanvasQuery) (contracts.CanvasResponse, error) {
-	return typedPage[contracts.CanvasResponse](ctx, c, "canvas.todo.list", q)
-}

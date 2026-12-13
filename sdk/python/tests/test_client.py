@@ -45,7 +45,7 @@ class SDKTests(unittest.TestCase):
                 {"capability": "learning.timetable.list", "input": term},
                 {"capability": "canvas.assignments.list", "input": q},
             ]
-            self.assertEqual(c.timetable(term)["data"]["items"][0]["title"], "合成课程")
+            self.assertEqual(c.learning_timetable_list(term)["data"]["items"][0]["title"], "合成课程")
             self.assertIsNone(c.assignments(q)["data"]["items"][0]["due_at"])
             pages = list(c.pages(sources[1]["capability"], q))
             self.assertEqual(
@@ -61,7 +61,7 @@ class SDKTests(unittest.TestCase):
             with self.assertRaisesRegex(BridgeError, "PAGE_LIMIT"):
                 c.agenda(sources, max_pages=2)
             with self.assertRaisesRegex(BridgeError, "PERMISSION_DENIED"):
-                c.assignments(dict(q, course_ref="canvas:course:2"))
+                c.canvas_assignments_list(dict(q, course_ref="canvas:course:2"))
 
             def request():
                 return c.request_content("canvas.files.content", dict(q, view="content_v1", item_id="7"))

@@ -77,7 +77,7 @@ test(
         { capability: "learning.timetable.list", input: term },
         { capability: "canvas.assignments.list", input: q },
       ];
-      assert.equal((await client.timetable(term)).data.items[0].title, "合成课程");
+      assert.equal((await client.learningTimetableList(term)).data.items[0].title, "合成课程");
       assert.equal((await client.assignments(q)).data.items[0].due_at, null);
       const rows = [];
       for await (const page of client.pages(sources[1].capability, q)) rows.push(...page.data.items);
@@ -93,7 +93,7 @@ test(
       assert.equal(result[1].pages[1].data.items[0].title, "第二页合成标题");
       await assert.rejects(client.agenda(sources, 2), code("PAGE_LIMIT"));
       await assert.rejects(
-        client.assignments({ ...q, course_ref: "canvas:course:2" }),
+        client.canvasAssignmentsList({ ...q, course_ref: "canvas:course:2" }),
         code("PERMISSION_DENIED"),
       );
       const request = () =>

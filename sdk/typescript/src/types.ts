@@ -88,31 +88,6 @@ export interface CampusQuery extends Scope {
   query?: string;
   states?: string[];
 }
-export interface Assignment {
-  course_ref: string;
-  assignment_ref: string;
-  title?: string;
-  due_at: string | null;
-}
-export interface CampusRecord extends JsonObject {
-  record_ref: string;
-  resource_ref: string;
-  title: string;
-  weekday?: string;
-  periods?: string;
-  weeks?: string;
-  location?: string;
-  academic?: JsonObject;
-  student?: JsonObject;
-  collaboration?: JsonObject;
-}
-export interface CanvasRecord extends JsonObject {
-  ref: string;
-  course_ref: string;
-  title: string;
-  due_at?: string;
-  url: string;
-}
 export interface Content {
   ref: string;
   resume_id: string;

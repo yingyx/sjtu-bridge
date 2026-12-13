@@ -1,5 +1,8 @@
 use serde_json::json;
-use sjtu_bridge::{CampusQuery, Client, CourseQuery, Invocation, Result, Scope};
+use sjtu_bridge::{
+    CampusQuery, CanvasAssignmentsListQuery, Client, CourseQuery, Invocation,
+    LearningTimetableListQuery, Result, Scope,
+};
 use std::{env, io::Cursor, path::PathBuf};
 
 fn exe() -> PathBuf {
@@ -70,7 +73,7 @@ fn connected_agenda_and_content() -> Result<()> {
         begin: None,
         end: None,
     };
-    let mut q = CourseQuery {
+    let q = CourseQuery {
         scope: Scope {
             account_ref: "canvas:user:7",
             view: "summary_v1",
@@ -83,7 +86,14 @@ fn connected_agenda_and_content() -> Result<()> {
         Invocation::new("learning.timetable.list", json!(term)),
         Invocation::new("canvas.assignments.list", json!(q)),
     ];
-    assert_eq!(c.timetable(&term)?.data.items[0].title, "合成课程");
+    let timetable = c.learning_timetable_list(&LearningTimetableListQuery {
+        account_ref: term.scope.account_ref.into(),
+        resource_ref: term.resource_ref.into(),
+        view: term.scope.view.into(),
+        limit: term.scope.limit.into(),
+        cursor: None,
+    })?;
+    assert_eq!(timetable.data.items[0].title, "合成课程");
     assert!(c.assignments(&q)?.data.items[0].due_at.is_none());
     let pages = c
         .pages("canvas.assignments.list", json!(q), 2)?
@@ -101,8 +111,17 @@ fn connected_agenda_and_content() -> Result<()> {
     let results = c.agenda(&prepared, 3)?;
     assert_eq!(results[1].pages[1].data.items[0]["title"], "第二页合成标题");
     assert_eq!(c.agenda(&sources, 2).err().unwrap().code, "PAGE_LIMIT");
-    q.course_ref = "canvas:course:2";
-    assert_eq!(c.assignments(&q).err().unwrap().code, "PERMISSION_DENIED");
+    let outside = CanvasAssignmentsListQuery {
+        account_ref: q.scope.account_ref.into(),
+        course_ref: "canvas:course:2".into(),
+        view: q.scope.view.into(),
+        limit: q.scope.limit.into(),
+        cursor: None,
+    };
+    assert_eq!(
+        c.canvas_assignments_list(&outside).err().unwrap().code,
+        "PERMISSION_DENIED"
+    );
     let request = json!({"account_ref":"canvas:user:7","course_ref":"canvas:course:1","view":"content_v1","limit":1,"item_id":"7"});
     let d = c.request_content("canvas.files.content", request.clone())?;
     let mut state = None;

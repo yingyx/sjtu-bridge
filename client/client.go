@@ -177,6 +177,3 @@ func (c *Client) Invoke(ctx context.Context, inv contracts.Invocation) (json.Raw
 	e := c.call(ctx, "/v1/invoke", inv, &v)
 	return v, e
 }
-func (c *Client) Assignments(ctx context.Context, q contracts.AssignmentQuery) (contracts.AssignmentResponse, error) {
-	return typedPage[contracts.AssignmentResponse](ctx, c, contracts.AssignmentsCapability, q)
-}

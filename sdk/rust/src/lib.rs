@@ -3,6 +3,9 @@
 //! Operations are never implicitly replayed after interruption.
 #![forbid(unsafe_code)]
 mod content;
+#[rustfmt::skip]
+mod generated;
+pub use generated::*;
 mod session;
 pub use content::{Checkpoint, Content};
 
@@ -157,35 +160,6 @@ pub struct CampusQuery<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end: Option<&'a str>,
 }
-#[derive(Deserialize)]
-pub struct Assignment {
-    pub course_ref: String,
-    pub assignment_ref: String,
-    pub title: Option<String>,
-    pub due_at: Option<String>,
-}
-#[derive(Deserialize)]
-pub struct CampusRecord {
-    pub resource_ref: String,
-    pub record_ref: String,
-    pub title: String,
-    pub weekday: Option<String>,
-    pub periods: Option<String>,
-    pub weeks: Option<String>,
-    pub location: Option<String>,
-    #[serde(flatten)]
-    pub extra: Map<String, Value>,
-}
-#[derive(Deserialize)]
-pub struct CanvasRecord {
-    pub course_ref: String,
-    #[serde(rename = "ref")]
-    pub item_ref: String,
-    pub title: String,
-    #[serde(flatten)]
-    pub extra: Map<String, Value>,
-}
-
 fn parse<T: DeserializeOwned>(value: Value) -> Result<T> {
     serde_json::from_value(value).map_err(|_| Error::malformed())
 }
@@ -292,30 +266,6 @@ impl Client {
             self.session
                 .request("agenda", json!({"sources":sources,"max_pages":max_pages}))?,
         )
-    }
-    pub fn assignments(&mut self, q: &CourseQuery<'_>) -> Result<Page<Assignment>> {
-        self.typed_page("canvas.assignments.list", json!(q))
-    }
-    pub fn courses(&mut self, q: &Scope<'_>) -> Result<Page<CanvasRecord>> {
-        self.typed_page("canvas.courses.list", json!(q))
-    }
-    pub fn canvas_todo(&mut self, q: &CourseQuery<'_>) -> Result<Page<CanvasRecord>> {
-        self.typed_page("canvas.todo.list", json!(q))
-    }
-    pub fn timetable(&mut self, q: &CampusQuery<'_>) -> Result<Page<CampusRecord>> {
-        self.typed_page("learning.timetable.list", json!(q))
-    }
-    pub fn terms(&mut self, q: &CampusQuery<'_>) -> Result<Page<CampusRecord>> {
-        self.typed_page("learning.timetable.terms", json!(q))
-    }
-    pub fn exams(&mut self, q: &CampusQuery<'_>) -> Result<Page<CampusRecord>> {
-        self.typed_page("learning.exams.list", json!(q))
-    }
-    pub fn registrations(&mut self, q: &CampusQuery<'_>) -> Result<Page<CampusRecord>> {
-        self.typed_page("development.activities.registrations", json!(q))
-    }
-    pub fn calendar_events(&mut self, q: &CampusQuery<'_>) -> Result<Page<CampusRecord>> {
-        self.typed_page("digital.calendar.events", json!(q))
     }
 }
 

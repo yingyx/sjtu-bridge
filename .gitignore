@@ -16,6 +16,8 @@ broker.lock
 .env
 .env.*
 !.env.example
+# Public contract index is generated and checked with the SDK sources.
+!/sdk/QUERIES.md
 /sdk/typescript/node_modules/
 /sdk/typescript/dist/
 /sdk/typescript/*.tgz

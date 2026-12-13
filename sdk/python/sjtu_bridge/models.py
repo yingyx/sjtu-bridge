@@ -93,62 +93,26 @@ class AgendaSeries(TypedDict):
     pages: list[Page]
 
 
-class _Title(TypedDict, total=False):
-    title: str
+class _OptionalScope(TypedDict, total=False):
+    cursor: str
 
 
-class Assignment(_Title):
+class Scope(_OptionalScope):
+    account_ref: str
+    view: str
+    limit: int
+
+
+class CourseQuery(Scope):
     course_ref: str
-    assignment_ref: str
-    due_at: str | None
 
 
-class _Assignments(TypedDict):
-    items: list[Assignment]
+class _Filters(TypedDict, total=False):
+    begin: str
+    end: str
+    query: str
+    states: list[str]
 
 
-class AssignmentPage(_Envelope):
-    data: _Assignments
-
-
-class _Meeting(TypedDict, total=False):
-    weekday: str
-    periods: str
-    weeks: str
-    location: str
-    academic: Object
-    student: Object
-    collaboration: Object
-
-
-class CampusRecord(_Meeting):
+class CampusQuery(Scope, _Filters):
     resource_ref: str
-    record_ref: str
-    title: str
-
-
-class _CampusData(TypedDict):
-    items: list[CampusRecord]
-
-
-class CampusPage(_Envelope):
-    data: _CampusData
-
-
-class _DueDate(TypedDict, total=False):
-    due_at: str
-
-
-class CanvasRecord(_DueDate):
-    course_ref: str
-    ref: str
-    title: str
-    url: str
-
-
-class _CanvasData(TypedDict):
-    items: list[CanvasRecord]
-
-
-class CanvasPage(_Envelope):
-    data: _CanvasData

@@ -3,6 +3,7 @@ package client_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -166,9 +167,17 @@ func TestPolyglotSDK(t *testing.T) {
 	}
 	defer c.Close()
 	schedule := contracts.CampusQuery{AccountRef: sdkAccount, ResourceRef: sdkTerm, View: contracts.TimetableView, Limit: 1}
-	page, err := c.Timetable(ctx, schedule)
+	page, err := c.LearningTimetableList(ctx, client.LearningTimetableListQuery{
+		AccountRef: schedule.AccountRef, ResourceRef: schedule.ResourceRef, View: schedule.View, Limit: schedule.Limit,
+	})
 	if err != nil || len(page.Data.Items) != 1 || page.Data.Items[0].Title != "合成课程" {
 		t.Fatal("typed timetable", err)
+	}
+	// A generated method describes a shape, not permission to read a second course.
+	_, err = c.CanvasAssignmentsList(ctx, client.CanvasAssignmentsListQuery{AccountRef: "canvas:user:7", CourseRef: "canvas:course:2", View: "summary_v1", Limit: 1})
+	var denied *contracts.Error
+	if !errors.As(err, &denied) || denied.Code != "PERMISSION_DENIED" {
+		t.Fatal("generated read bypassed course scope", err)
 	}
 	q1, _ := client.Query(contracts.TimetableCapability, schedule)
 	q2, _ := client.Query(contracts.AssignmentsCapability, contracts.AssignmentQuery{AccountRef: "canvas:user:7", CourseRef: "canvas:course:1", View: "summary_v1", Limit: 1})

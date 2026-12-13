@@ -77,6 +77,19 @@ go mod edit "-require=github.com/yingyx/sjtu-bridge@v0.0.0" "-replace=github.com
 go mod tidy
 ```
 
+### 查找强类型方法
+
+[SDK 查询索引](sdk/QUERIES.md)按能力 ID 列出四种语言的方法名、参数和返回条目。以 `learning.timetable.list` 为例，假设 `q` 已按应用当前授权填写了账号、学期、视图和页大小。
+
+| SDK | 读取一页课表 | 请求类型 |
+|---|---|---|
+| Go | `c.LearningTimetableList(ctx, q)` | `client.LearningTimetableListQuery` |
+| TypeScript | `await c.learningTimetableList(q)` | `LearningTimetableListQuery` |
+| Python | `c.learning_timetable_list(q)` | `sjtu_bridge.generated.LearningTimetableListQuery`，可直接传字典 |
+| Rust | `c.learning_timetable_list(&q)?` | `sjtu_bridge::LearningTimetableListQuery` |
+
+`timetable`、`assignments` 等已有快捷方法继续可用。静态方法只描述请求和返回字段。是否能读取以及能读取哪些数据，由 Broker 在调用时校验。需要完整列表时请继续使用 `pages` 或 Go 的 `Pages` 处理分页。
+
 ### 连接与授权
 
 个人服务先使用 `broker init` 初始化，再以 `broker run` 保持服务运行；在另一终端先用 `auth import` 导入，再用 `apps setup 应用名 --output 连接文件绝对路径` 选择已有账号、能力与范围并交付连接。对已有应用再次运行 `apps setup 应用名` 可调整授权；原子操作仍可使用 `apps create` 和 `permissions grant`。Canvas Token、jCourse API Key 或 JAAuthCookie 在终端隐藏输入；应用通过独立连接文件访问，不取得上游凭据。
@@ -133,6 +146,8 @@ go vet ./...
 ```
 
 公共 Go API 位于 [bridge](bridge/)，连接 Broker 的 Client SDK 位于 [client](client/)，能力契约与目录位于 [contracts](contracts/)，校园服务适配位于 [internal/providers](internal/providers/)。新增能力须显式注册和授权，分类本身不授予权限。
+
+变更查询契约后，在仓库根目录运行 `go run ./internal/sdkgen` 更新四种 SDK 和查询索引。`go run ./internal/sdkgen -check` 只检查差异，CI 也会执行。生成过程只用仓库静态定义，不需要运行 Broker 或登录校园账号。
 
 跨语言联测需要 Node.js、Python、Rust 和 Go。在仓库根目录执行下列命令。脚本构建独立测试二进制，用合成账号测试四种 SDK 及 MCP stdio。Windows 固定管道被占用时会中止联测，不会替换正在运行的 Broker。
 

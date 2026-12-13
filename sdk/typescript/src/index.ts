@@ -1,21 +1,17 @@
+import { GeneratedReads } from "./generated.js";
+export type * from "./generated.js";
 import { createHash } from "node:crypto";
 import type { FileHandle } from "node:fs/promises";
 import { BridgeError, Session } from "./session.js";
 import type {
   AgendaSeries,
-  Assignment,
-  CampusQuery,
-  CampusRecord,
-  CanvasRecord,
   Capability,
   Content,
-  CourseQuery,
   DownloadOptions,
   Filter,
   Invocation,
   JsonObject,
   Page,
-  Scope,
   ServiceFilter,
   ServiceEntry,
   ServicePage,
@@ -51,9 +47,10 @@ function descriptor(d: Content, ref?: string): Content {
 }
 
 /** One reusable local session. No shell, automatic retries, account selection or vault access. */
-export class Client {
+export class Client extends GeneratedReads {
   readonly #session: Session;
   private constructor(session: Session) {
+    super();
     this.#session = session;
   }
 
@@ -123,31 +120,6 @@ export class Client {
   agenda(sources: readonly Invocation[], maxPages = 64, signal?: AbortSignal): Promise<AgendaSeries[]> {
     return this.#session.request("agenda", { sources, max_pages: maxPages }, signal);
   }
-  assignments(q: CourseQuery, signal?: AbortSignal) {
-    return this.page<Assignment>("canvas.assignments.list", q, signal);
-  }
-  courses(q: Scope, signal?: AbortSignal) {
-    return this.page<CanvasRecord>("canvas.courses.list", q, signal);
-  }
-  canvasTodo(q: CourseQuery, signal?: AbortSignal) {
-    return this.page<CanvasRecord>("canvas.todo.list", q, signal);
-  }
-  timetable(q: CampusQuery, signal?: AbortSignal) {
-    return this.page<CampusRecord>("learning.timetable.list", q, signal);
-  }
-  terms(q: CampusQuery, signal?: AbortSignal) {
-    return this.page<CampusRecord>("learning.timetable.terms", q, signal);
-  }
-  exams(q: CampusQuery, signal?: AbortSignal) {
-    return this.page<CampusRecord>("learning.exams.list", q, signal);
-  }
-  registrations(q: CampusQuery, signal?: AbortSignal) {
-    return this.page<CampusRecord>("development.activities.registrations", q, signal);
-  }
-  calendarEvents(q: CampusQuery, signal?: AbortSignal) {
-    return this.page<CampusRecord>("digital.calendar.events", q, signal);
-  }
-
   async requestContent(capability: string, input: object, signal?: AbortSignal): Promise<Content> {
     return descriptor(await this.#session.request("content.request", { capability, input }, signal));
   }
