@@ -16,9 +16,10 @@ import (
 
 type capabilityUsage struct {
 	contracts.CapabilitySummary
-	InputSchema json.RawMessage   `json:"input_schema"`
-	CLIFlags    map[string]string `json:"cli_flags"`
-	Example     string            `json:"example"`
+	InputSources []contracts.InputSource `json:"input_sources,omitempty"`
+	InputSchema  json.RawMessage         `json:"input_schema"`
+	CLIFlags     map[string]string       `json:"cli_flags"`
+	Example      string                  `json:"example"`
 }
 
 func discoveryConnectionSuffix(connected bool) string {
@@ -83,6 +84,7 @@ func writeCapabilityUsage(out io.Writer, root *cobra.Command, c contracts.Capabi
 	connected := connection != "" || c.DataClass == contracts.PersonalData
 	usage := capabilityUsage{
 		CapabilitySummary: discoverySummaries([]contracts.Capability{c}, connected)[0],
+		InputSources:      c.InputSources,
 		InputSchema:       c.InputSchema, CLIFlags: map[string]string{},
 	}
 	command, _, _ := root.Find(contracts.CLIPath(c.ID))
@@ -105,6 +107,13 @@ func writeCapabilityUsage(out io.Writer, root *cobra.Command, c contracts.Capabi
 		fmt.Fprintln(&text, "连接：使用与发现时相同的应用连接文件绝对路径")
 	} else if c.DataClass == contracts.PersonalData {
 		fmt.Fprintln(&text, "配置：先核验并导入凭据，用 sjtu auth status 查看本人账号和凭据ID，再创建应用并授予上述范围，最后使用 --connection 调用。管理命令：sjtu auth --help；sjtu apps create --help；sjtu permissions grant --help。")
+	}
+	for _, src := range usage.InputSources {
+		fmt.Fprintf(&text, "缺少 %s 时，可从另行授权的 %s 读取 data.items[].%s", src.Parameter, src.Capability, src.Field)
+		if src.StripPrefix != "" {
+			fmt.Fprintf(&text, "，去掉前缀 %s 并保留字符串", src.StripPrefix)
+		}
+		fmt.Fprintln(&text, "。")
 	}
 	fmt.Fprintln(&text, "\n参数：")
 	for _, name := range names {

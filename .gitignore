@@ -1,6 +1,7 @@
 /bin/
 /dist/
 /sjtu
+/sjtu-mcp
 *.exe
 *.test
 coverage.out

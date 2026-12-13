@@ -36,6 +36,10 @@ try {
     & go @bridgeArguments
     if ($LASTEXITCODE -ne 0) { throw 'Build failed; no retry or alternate output path was attempted.' }
 
+    $relayArguments = @('build', '-mod=readonly', '-trimpath', '-ldflags=', '-o', 'bin/sjtu-mcp.exe', './cmd/sjtu-mcp')
+    & go @relayArguments
+    if ($LASTEXITCODE -ne 0) { throw 'MCP relay build failed.' }
+    $relayFile = Get-Item -LiteralPath 'bin/sjtu-mcp.exe'
     $bridgeMainSymbol = & go tool nm 'bin/sjtu.exe' | Select-String -Pattern '\bT main\.main$'
     if ($LASTEXITCODE -ne 0 -or -not $bridgeMainSymbol) {
         throw 'Cannot verify retained symbols in bin/sjtu.exe.'
@@ -51,6 +55,12 @@ try {
         cgo_enabled = $env:CGO_ENABLED
         symbols = 'retained'
         arguments = $bridgeArguments
+        relay = [ordered]@{
+            file = $relayFile.Name
+            sha256 = (Get-FileHash -LiteralPath $relayFile.FullName -Algorithm SHA256).Hash
+            size_bytes = $relayFile.Length
+            arguments = $relayArguments
+        }
     }
     $bridgeJson = ($bridgeMetadata | ConvertTo-Json -Depth 4) + [Environment]::NewLine
     [IO.File]::WriteAllText((Join-Path $bridgeRoot 'bin/sjtu.build.json'), $bridgeJson, [Text.UTF8Encoding]::new($false))

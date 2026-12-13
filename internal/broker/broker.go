@@ -10,7 +10,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sort"
 	"strings"
 	"sync"
@@ -46,6 +48,7 @@ import (
 
 type Broker struct {
 	adminMu     sync.Mutex
+	sessions    sessionGroup
 	Store       *storage.Store
 	Engine      *engine.Personal
 	Content     *engine.ContentStore
@@ -73,6 +76,7 @@ func New(s *storage.Store, p domain.Canvas, a engine.Auditor, owner, endpoint st
 // Close releases the shared public transport. Store ownership stays with the caller.
 func (b *Broker) Close() {
 	b.closeOnce.Do(func() {
+		b.sessions.close()
 		if b.Content != nil {
 			b.Content.Close()
 		}
@@ -100,6 +104,12 @@ func storageError() error {
 	return contracts.Fail("STORAGE_UNAVAILABLE", "Private local storage is unavailable or unsafe")
 }
 func Run(ctx context.Context) error {
+	// Only tune the dedicated Broker process. Short-lived clients and
+	// applications embedding the library keep their own runtime policy.
+	if os.Getenv("GOGC") == "" && os.Getenv("GOMEMLIMIT") == "" {
+		previous := debug.SetGCPercent(50)
+		defer debug.SetGCPercent(previous)
+	}
 	d, e := local.DataDir()
 	if e != nil {
 		return storageError()
@@ -203,6 +213,7 @@ func (b *Broker) Serve(ctx context.Context, l net.Listener) error {
 func (b *Broker) Handler() http.Handler {
 	mux := http.NewServeMux()
 	b.registerContent(mux)
+	b.registerSessions(mux)
 	mux.HandleFunc("/v1/capabilities", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" {
 			writeError(w, contracts.Fail("PERMISSION_DENIED", "Method denied"))

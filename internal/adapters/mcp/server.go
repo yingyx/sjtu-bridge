@@ -19,12 +19,20 @@ type API interface {
 }
 
 func New(api API) *sdk.Server {
-	server := sdk.NewServer(&sdk.Implementation{Name: "sjtu-bridge", Version: "0.3.0"}, nil)
-	for _, capability := range api.Capabilities() {
+	server, _ := NewFocused(api, "")
+	return server
+}
+
+func NewFocused(api API, focus string) (*sdk.Server, error) {
+	server, err := newServer(focus)
+	if err != nil {
+		return nil, err
+	}
+	for _, capability := range focused(api.Capabilities(), focus) {
 		if !policy.Executable(capability) {
 			continue
 		}
-		server.AddTool(capabilityTool(capability), func(ctx context.Context, request *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
+		server.AddTool(capabilityTool(capability, focus), func(ctx context.Context, request *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 			if !capability.Authorized {
 				return remoteFailure(contracts.Fail("PERMISSION_DENIED", "Personal capability requires an authorized Broker application connection")), nil
 			}
@@ -45,12 +53,15 @@ func New(api API) *sdk.Server {
 			return &sdk.CallToolResult{StructuredContent: result, Content: []sdk.Content{&sdk.TextContent{Text: string(data)}}}, nil
 		})
 	}
-	addServiceTools(server, func(context.Context) ([]contracts.Capability, error) { return api.Capabilities(), nil })
-	return server
+	addServiceTools(server, func(context.Context) ([]contracts.Capability, error) { return focused(api.Capabilities(), focus), nil })
+	return server, nil
 }
 
-func capabilityTool(capability contracts.Capability) *sdk.Tool {
+func capabilityTool(capability contracts.Capability, focus string) *sdk.Tool {
 	description := []string{capability.Description}
+	if contracts.DeliversContent(capability.ID) {
+		description = append(description, "返回短期文件引用与资源链接。MCP 最多内联 128 KiB，较大文件用同一应用的 SDK 或 CLI 下载。")
+	}
 	description = append(description, fmt.Sprintf("所需凭据：%v；应用授权范围：%v；当前可调用：%t。未连接的个人契约仅供发现与配置，调用需改用已授权的 Broker 连接。", capability.Credentials, contracts.CapabilityGrantScope(capability), capability.Authorized))
 	description = append(description, "能力 ID："+capability.ID, "CLI：sjtu "+strings.Join(contracts.CLIPath(capability.ID), " "))
 	if capability.CategoryLabel != "" {
@@ -73,6 +84,19 @@ func capabilityTool(capability contracts.Capability) *sdk.Tool {
 	if len(capability.Keywords) > 0 {
 		description = append(description, "关键词："+strings.Join(capability.Keywords, "、"))
 	}
+	if focus != "" {
+		description = []string{capability.Description, fmt.Sprintf("当前可调用：%t，执行规则：%s。", capability.Authorized, capability.ExecutionRule)}
+		if contracts.DeliversContent(capability.ID) {
+			description = append(description, "返回短期资源链接，超过 128 KiB 时用同一连接的 SDK 或 CLI 下载。")
+		}
+	}
+	for _, s := range capability.InputSources {
+		hint := s.Parameter + " 可取自另行授权的 " + contracts.MCPToolName(s.Capability) + " 的 data.items[]." + s.Field
+		if s.StripPrefix != "" {
+			hint += "，去掉前缀 " + s.StripPrefix + " 并保留字符串"
+		}
+		description = append(description, hint+"。")
+	}
 	var outputSchema any
 	if len(capability.OutputSchema) > 0 {
 		outputSchema = capability.OutputSchema
@@ -85,4 +109,11 @@ func capabilityTool(capability contracts.Capability) *sdk.Tool {
 	}
 }
 
-func Serve(ctx context.Context, api API) error { return New(api).Run(ctx, &sdk.StdioTransport{}) }
+func Serve(ctx context.Context, api API) error { return ServeFocused(ctx, api, "") }
+func ServeFocused(ctx context.Context, api API, focus string) error {
+	s, err := NewFocused(api, focus)
+	if err != nil {
+		return err
+	}
+	return s.Run(ctx, &sdk.StdioTransport{})
+}

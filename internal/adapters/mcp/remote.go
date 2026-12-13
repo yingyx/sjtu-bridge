@@ -19,7 +19,14 @@ type RemoteAPI interface {
 // NewRemote owns no credential store. Each discovery and invocation reaches
 // the Broker, including calls made on an already established MCP session.
 func NewRemote(ctx context.Context, api RemoteAPI) (*sdk.Server, error) {
-	server := sdk.NewServer(&sdk.Implementation{Name: "sjtu-bridge", Version: "0.3.0"}, nil)
+	return NewRemoteFocused(ctx, api, "")
+}
+
+func NewRemoteFocused(ctx context.Context, api RemoteAPI, focus string) (*sdk.Server, error) {
+	server, serverErr := newServer(focus)
+	if serverErr != nil {
+		return nil, serverErr
+	}
 	var mu sync.Mutex
 	last := ""
 	var registered []string
@@ -37,6 +44,7 @@ func NewRemote(ctx context.Context, api RemoteAPI) (*sdk.Server, error) {
 			clear()
 			return safeRemoteError(e)
 		}
+		caps = focused(caps, focus)
 		encoded, e := json.Marshal(caps)
 		if e != nil {
 			clear()
@@ -50,7 +58,7 @@ func NewRemote(ctx context.Context, api RemoteAPI) (*sdk.Server, error) {
 			if !c.Authorized || !policy.Executable(c) {
 				continue
 			}
-			tool := capabilityTool(c)
+			tool := capabilityTool(c, focus)
 			server.AddTool(tool, func(ctx context.Context, r *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 				raw, e := api.Invoke(ctx, contracts.Invocation{Capability: c.ID, Input: r.Params.Arguments})
 				if e != nil {
@@ -97,7 +105,7 @@ func NewRemote(ctx context.Context, api RemoteAPI) (*sdk.Server, error) {
 		}
 		return append([]contracts.Capability(nil), snapshot...), nil
 	})
-	if content, ok := api.(contentAPI); ok {
+	if content, ok := api.(contentAPI); ok && focus != "agenda" {
 		addContentTools(server, content)
 	}
 	server.AddReceivingMiddleware(func(next sdk.MethodHandler) sdk.MethodHandler {
@@ -128,7 +136,10 @@ func remoteFailure(e *contracts.Error) *sdk.CallToolResult {
 	return &sdk.CallToolResult{IsError: true, Content: []sdk.Content{&sdk.TextContent{Text: string(raw)}}}
 }
 func ServeRemote(ctx context.Context, api RemoteAPI) error {
-	s, e := NewRemote(ctx, api)
+	return ServeRemoteFocused(ctx, api, "")
+}
+func ServeRemoteFocused(ctx context.Context, api RemoteAPI, focus string) error {
+	s, e := NewRemoteFocused(ctx, api, focus)
 	if e != nil {
 		return e
 	}

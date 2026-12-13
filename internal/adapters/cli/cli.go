@@ -11,6 +11,8 @@ import (
 	"github.com/yingyx/sjtu-bridge/client"
 	"github.com/yingyx/sjtu-bridge/contracts"
 	mcpadapter "github.com/yingyx/sjtu-bridge/internal/adapters/mcp"
+	"github.com/yingyx/sjtu-bridge/internal/adapters/sdkstdio"
+	"github.com/yingyx/sjtu-bridge/internal/link"
 )
 
 func writeJSON(w io.Writer, value any) error {
@@ -20,6 +22,10 @@ func writeJSON(w io.Writer, value any) error {
 
 // New constructs commands from the same registry exposed by the Go API and MCP.
 func New(out, diagnostics io.Writer, input io.Reader) *cobra.Command {
+	return newRoot(out, diagnostics, input, false)
+}
+
+func newRoot(out, diagnostics io.Writer, input io.Reader, stdioOnly bool) *cobra.Command {
 	profile := "public"
 	jsonOutput := false
 	verbose := false
@@ -29,6 +35,9 @@ func New(out, diagnostics io.Writer, input io.Reader) *cobra.Command {
 	root.SetErr(diagnostics)
 	root.SetIn(input)
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		if profile != "" && profile != "public" {
+			return contracts.Fail("PERMISSION_DENIED", "Only the public profile is implemented")
+		}
 		if cmd.Flags().Changed("connection") && strings.TrimSpace(connection) == "" {
 			return contracts.Fail("CLIENT_UNAUTHORIZED", "Explicit application connection cannot be empty")
 		}
@@ -47,6 +56,14 @@ func New(out, diagnostics io.Writer, input io.Reader) *cobra.Command {
 	root.PersistentFlags().BoolVar(&verbose, "verbose", false, "展开完整契约和来源说明；JSON 使用缩进排版")
 	_ = root.PersistentFlags().MarkHidden("profile")
 	root.PersistentFlags().StringVar(&connection, "connection", "", "应用连接文件绝对路径；显式连接的发现和业务调用都经 Broker")
+	addStdioCommands(root, out, input, &profile, &connection)
+	if stdioOnly {
+		// A dedicated protocol process never dispatches unrelated campus or
+		// management commands. Keep Cobra's flags and validation shared.
+		completeCommandHelp(root)
+		configureCommandErrors(root)
+		return root
+	}
 	withEngine := func(run func(*cobra.Command, *bridge.Engine) error) func(*cobra.Command, []string) error {
 		return func(cmd *cobra.Command, _ []string) error {
 			api, err := bridge.New(bridge.Options{Profile: profile})
@@ -107,19 +124,6 @@ func New(out, diagnostics io.Writer, input io.Reader) *cobra.Command {
 		addBusinessExample(command, c)
 		resource.AddCommand(command)
 	}
-	mcpCommand := &cobra.Command{Use: "mcp", GroupID: "runtime", Short: "启动 MCP stdio 接入（供宿主配置）"}
-	mcpCommand.AddCommand(&cobra.Command{Use: "serve", Args: cobra.NoArgs, RunE: withEngine(func(cmd *cobra.Command, api *bridge.Engine) error {
-		if connection != "" {
-			c, e := client.Open(connection)
-			if e != nil {
-				return e
-			}
-			defer c.Close()
-			return mcpadapter.ServeRemote(cmd.Context(), c)
-		}
-		return mcpadapter.Serve(cmd.Context(), api)
-	})})
-	root.AddCommand(mcpCommand)
 	addPrivate(root, out, diagnostics, input, &connection, &jsonOutput, &verbose)
 	addContent(root, out, diagnostics, &connection, &jsonOutput, &verbose)
 	root.SetHelpCommand(&cobra.Command{Use: "help [command]", GroupID: "runtime", Short: "查看指定命令的帮助", Args: cobra.ArbitraryArgs, RunE: func(cmd *cobra.Command, args []string) error {
@@ -139,6 +143,39 @@ func New(out, diagnostics io.Writer, input io.Reader) *cobra.Command {
 	return root
 }
 
+func addStdioCommands(root *cobra.Command, out io.Writer, input io.Reader, profile, connection *string) {
+	mcpCommand := &cobra.Command{Use: "mcp", GroupID: "runtime", Short: "启动 MCP stdio 接入（供宿主配置）"}
+	var focus string
+	mcpServe := &cobra.Command{Use: "serve", Short: "通过标准输入输出提供 MCP 工具、资源和提示", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		if cmd.Flags().Changed("focus") && focus == "" {
+			return contracts.Fail("INVALID_ARGUMENT", "Specify agenda or study")
+		}
+		if *connection != "" {
+			return link.Relay(cmd.Context(), input, out, *connection, focus)
+		}
+		api, err := bridge.New(bridge.Options{Profile: *profile})
+		if err != nil {
+			return err
+		}
+		defer api.Close()
+		return mcpadapter.ServeFocused(cmd.Context(), api, focus)
+	}}
+	mcpServe.Flags().StringVar(&focus, "focus", "", "仅列出指定任务的只读工具，agenda 用于日程，study 用于 Canvas 学习")
+	mcpCommand.AddCommand(mcpServe)
+	root.AddCommand(mcpCommand)
+	sdkCommand := &cobra.Command{Use: "sdk", GroupID: "runtime", Short: "应用 SDK 的本地通信接口"}
+	var publicSDK bool
+	sdkServe := &cobra.Command{Use: "serve", Short: "通过标准输入输出提供公开 SDK 会话", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		return sdkstdio.Serve(cmd.Context(), input, out, *connection, publicSDK)
+	}}
+	sdkServe.Flags().BoolVar(&publicSDK, "public", false, "仅使用公开能力，不能同时指定 --connection")
+	sdkAttach := &cobra.Command{Use: "attach", Short: "为已连接 SDK 建立一次性本机会话", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		return sdkstdio.Attach(cmd.Context(), input, out, *connection)
+	}}
+	sdkCommand.AddCommand(sdkServe, sdkAttach)
+	root.AddCommand(sdkCommand)
+}
+
 func ensureCommandPath(root *cobra.Command, path []string, short string) *cobra.Command {
 	parent := root
 	for _, name := range path {
@@ -156,7 +193,8 @@ func ensureCommandPath(root *cobra.Command, path []string, short string) *cobra.
 }
 
 func Execute(ctx context.Context, args []string, out, diagnostics io.Writer, input io.Reader) int {
-	root := New(out, diagnostics, input)
+	stdioOnly := len(args) >= 2 && ((args[0] == "mcp" && args[1] == "serve") || (args[0] == "sdk" && (args[1] == "serve" || args[1] == "attach")))
+	root := newRoot(out, diagnostics, input, stdioOnly)
 	root.SetArgs(args)
 	if cmd, err := root.ExecuteContextC(ctx); err != nil {
 		if cmd == nil {

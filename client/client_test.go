@@ -64,7 +64,7 @@ func (f responseTransport) RoundTrip(r *http.Request) (*http.Response, error) { 
 
 func TestInvokePreservesHeterogeneousResultsAndAssignmentsDecode(t *testing.T) {
 	public := `{"schema_version":"1","data":{"items":[{"provider":"publicinfo","source_id":"canvas","title":"Canvas","url":"https://oc.sjtu.edu.cn/","published_date":null}]},"meta":{"timezone":"Asia/Shanghai"}}`
-	assignment := `{"schema_version":"1","data":{"items":[{"course_ref":"canvas:course:1","assignment_ref":"canvas:assignment:1","due_at":null}]},"meta":{"provider":"canvas","coverage":"complete"}}`
+	assignment := `{"schema_version":"1","request_id":"synthetic","data":{"items":[{"course_ref":"canvas:course:1","assignment_ref":"canvas:assignment:1","due_at":null}]},"meta":{"provider":"canvas","coverage":"complete","fetched_at":"2026-12-13T00:00:00Z","next_cursor":null,"has_more":false}}`
 	c := &Client{token: strings.Repeat("a", 64), http: &http.Client{Transport: responseTransport(func(r *http.Request) (*http.Response, error) {
 		var inv contracts.Invocation
 		if e := json.NewDecoder(r.Body).Decode(&inv); e != nil {
@@ -84,5 +84,10 @@ func TestInvokePreservesHeterogeneousResultsAndAssignmentsDecode(t *testing.T) {
 	v, e := c.Assignments(context.Background(), contracts.AssignmentQuery{AccountRef: "canvas:user:7", CourseRef: "canvas:course:1", View: "deadlines_v1", Limit: 1})
 	if e != nil || len(v.Data.Items) != 1 || v.Data.Items[0].AssignmentRef != "canvas:assignment:1" || v.Data.Items[0].Title != nil {
 		t.Fatal("typed assignment wrapper changed projection", e)
+	}
+	c.Close()
+	var remote *contracts.Error
+	if _, err := c.Capabilities(context.Background()); !errors.As(err, &remote) || remote.Code != "SESSION_CLOSED" {
+		t.Fatal("closed client sent another request", err)
 	}
 }

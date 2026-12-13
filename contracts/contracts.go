@@ -129,6 +129,7 @@ type Capability struct {
 	Credentials     []string        `json:"credentials"`
 	Provider        string          `json:"provider"`
 	Authorized      bool            `json:"authorized"`
+	InputSources    []InputSource   `json:"input_sources,omitempty"`
 	InputSchema     json.RawMessage `json:"input_schema,omitempty"`
 	OutputSchema    json.RawMessage `json:"output_schema,omitempty"`
 }

@@ -342,6 +342,22 @@ func (s *Store) authenticate(token string) (App, error) {
 // Discovery takes the same object snapshot and fences as invocation. No grant
 // still permits an authenticated empty discovery, never private metadata.
 func (s *Store) Discover(token string, send func([]Lease) error) error {
+	return s.withGrantFences(token, nil, func(grants []Grant) error {
+		sort.Slice(grants, func(i, j int) bool { return grants[i].Capability < grants[j].Capability })
+		leases := []Lease{}
+		for _, g := range grants {
+			if resources := grantResources(g); len(resources) > 0 {
+				q := contracts.ReadScope{Capability: g.Capability, AccountRef: g.AccountRef, ResourceRef: resources[0], View: g.View, Limit: 1}
+				if l, err := s.ResolveRead(token, q); err == nil && l.Grant.ID == g.ID && l.Grant.Generation == g.Generation && l.Credential.ID == g.CredentialID {
+					leases = append(leases, l)
+				}
+			}
+		}
+		return send(leases)
+	})
+}
+
+func (s *Store) withGrantFences(token string, includes func(string) bool, send func([]Grant) error) error {
 	s.mu.RLock()
 	a, e := s.authenticate(token)
 	if e != nil {
@@ -352,7 +368,7 @@ func (s *Store) Discover(token string, send func([]Lease) error) error {
 	credentialFences := map[string]*sync.RWMutex{}
 	grantFences := map[string]*sync.RWMutex{}
 	for _, g := range s.state.Grants {
-		if g.ClientID == a.ID {
+		if g.ClientID == a.ID && (includes == nil || includes(g.Capability)) {
 			grants = append(grants, g)
 			credentialFences[g.CredentialID] = s.fences["credential:"+g.CredentialID]
 			grantFences[g.ID] = s.fences["grant:"+g.ID]
@@ -377,18 +393,10 @@ func (s *Store) Discover(token string, send func([]Lease) error) error {
 		}
 		return e
 	}
-	sort.Slice(grants, func(i, j int) bool { return grants[i].Capability < grants[j].Capability })
-	leases := []Lease{}
-	for _, g := range grants {
-		if resources := grantResources(g); len(resources) > 0 {
-			q := contracts.ReadScope{Capability: g.Capability, AccountRef: g.AccountRef, ResourceRef: resources[0], View: g.View, Limit: 1}
-			if l, err := s.ResolveRead(token, q); err == nil && l.Grant.ID == g.ID && l.Grant.Generation == g.Generation && l.Credential.ID == g.CredentialID {
-				leases = append(leases, l)
-			}
-		}
-	}
-	return send(leases)
+
+	return send(grants)
 }
+
 func (s *Store) Publish(token string, q contracts.AssignmentQuery, l Lease, send func() error) error {
 	return s.PublishRead(token, contracts.ReadScope{Capability: contracts.AssignmentsCapability, AccountRef: q.AccountRef, ResourceRef: q.CourseRef, View: q.View, Limit: q.Limit}, l, send)
 }

@@ -10,12 +10,11 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/yingyx/sjtu-bridge/contracts"
+	"github.com/yingyx/sjtu-bridge/internal/link"
 	"github.com/yingyx/sjtu-bridge/internal/local"
 	"github.com/yingyx/sjtu-bridge/internal/servicecatalog"
 )
@@ -27,35 +26,36 @@ type Client struct {
 }
 
 func Open(path string) (*Client, error) {
-	if !filepath.IsAbs(path) || local.Check(filepath.Dir(path)) != nil || local.Check(path) != nil {
+	endpoint, token, err := link.Load(path)
+	if err != nil {
 		return nil, contracts.Fail("CLIENT_UNAUTHORIZED", "Application connection file is unavailable or unsafe")
 	}
-	f, e := os.Open(path)
-	if e != nil {
-		return nil, contracts.Fail("CLIENT_UNAUTHORIZED", "Cannot open application connection file")
-	}
-	defer f.Close()
-	b, e := io.ReadAll(io.LimitReader(f, 4097))
-	if e != nil || len(b) > 4096 {
-		return nil, contracts.Fail("CLIENT_UNAUTHORIZED", "Invalid application connection file")
-	}
-	var c contracts.Connection
-	d := json.NewDecoder(bytes.NewReader(b))
-	d.DisallowUnknownFields()
-	if d.Decode(&c) != nil || d.Decode(new(any)) != io.EOF {
-		return nil, contracts.Fail("CLIENT_UNAUTHORIZED", "Invalid application connection file")
-	}
-	endpoint, e := local.Endpoint()
-	if e != nil || c.Endpoint != endpoint || c.Version != 1 || len(c.Token) != 64 {
-		return nil, contracts.Fail("CLIENT_UNAUTHORIZED", "Connection does not address the fixed local Broker")
-	}
-	return connect(endpoint, c.Token), nil
+	return connect(endpoint, token), nil
 }
+
+// AttachSDK binds a one-use local data stream to this connection. The helper
+// returns only a local address. Neither application nor vault secrets cross it.
+func (c *Client) AttachSDK(ctx context.Context, proof []byte) (string, error) {
+	var v struct {
+		Endpoint string `json:"endpoint"`
+	}
+	err := c.call(ctx, "/v1/sdk/attach", map[string][]byte{"proof": proof}, &v)
+	return v.Endpoint, err
+}
+
 func connect(endpoint, token string) *Client {
 	t := &http.Transport{Proxy: nil, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return local.Dial(ctx, endpoint) }, MaxConnsPerHost: 2, MaxIdleConns: 2, IdleConnTimeout: 30 * time.Second, ResponseHeaderTimeout: 20 * time.Second, MaxResponseHeaderBytes: 8192}
 	return &Client{http: &http.Client{Transport: t, Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, token: token}
 }
-func (c *Client) Close() { c.http.CloseIdleConnections(); c.mu.Lock(); c.token = ""; c.mu.Unlock() }
+
+// Close releases idle transports and prevents new requests. Cancel the
+// request context separately to interrupt an in-flight operation.
+func (c *Client) Close() {
+	c.mu.Lock()
+	c.token = ""
+	c.mu.Unlock()
+	c.http.CloseIdleConnections()
+}
 func (c *Client) request(ctx context.Context, path string, input any) (*http.Response, error) {
 	method := "GET"
 	var body []byte
@@ -74,6 +74,9 @@ func (c *Client) request(ctx context.Context, path string, input any) (*http.Res
 	c.mu.RLock()
 	token := c.token
 	c.mu.RUnlock()
+	if token == "" {
+		return nil, contracts.Fail("SESSION_CLOSED", "Open a new Bridge session")
+	}
 	r.Header.Set("Authorization", "Bearer "+token)
 	r.Header.Set("Content-Type", "application/json")
 	res, e := c.http.Do(r)
@@ -175,17 +178,5 @@ func (c *Client) Invoke(ctx context.Context, inv contracts.Invocation) (json.Raw
 	return v, e
 }
 func (c *Client) Assignments(ctx context.Context, q contracts.AssignmentQuery) (contracts.AssignmentResponse, error) {
-	raw, e := json.Marshal(q)
-	if e != nil {
-		return contracts.AssignmentResponse{}, e
-	}
-	result, e := c.Invoke(ctx, contracts.Invocation{Capability: contracts.AssignmentsCapability, Input: raw})
-	if e != nil {
-		return contracts.AssignmentResponse{}, e
-	}
-	var v contracts.AssignmentResponse
-	if json.Unmarshal(result, &v) != nil {
-		return contracts.AssignmentResponse{}, contracts.Fail("BROKER_UNAVAILABLE", "Invalid assignment response")
-	}
-	return v, nil
+	return typedPage[contracts.AssignmentResponse](ctx, c, contracts.AssignmentsCapability, q)
 }

@@ -78,6 +78,20 @@ func Listen(endpoint string) (net.Listener, error) {
 			return nil, e
 		}
 	}
+	return listenFresh(endpoint)
+}
+
+func ListenSession(base string) (net.Listener, string, error) {
+	dir := filepath.Dir(base)
+	if err := Check(dir); err != nil {
+		return nil, "", err
+	}
+	endpoint := filepath.Join(dir, "s-"+Random()[:16])
+	l, err := listenFresh(endpoint)
+	return l, endpoint, err
+}
+
+func listenFresh(endpoint string) (net.Listener, error) {
 	l, e := net.Listen("unix", endpoint)
 	if e != nil {
 		return nil, e

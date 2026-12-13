@@ -40,6 +40,10 @@ func (b *Broker) auditIPC(w http.ResponseWriter, r *http.Request) *ipcAudit {
 	switch r.URL.Path {
 	case "/owner/v1/manage":
 		op = "owner"
+	case "/v1/mcp":
+		op = "mcp.connect"
+	case "/v1/sdk/attach":
+		op = "sdk.attach"
 	case "/v1/invoke":
 		op = "invoke"
 	case "/v1/capabilities":
