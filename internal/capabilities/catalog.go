@@ -20,12 +20,15 @@ func Catalog(public []contracts.Capability) []contracts.Capability {
 	ids := append(contracts.CampusCapabilityIDs(), contracts.CanvasCapabilityIDs()...)
 	ids = append(ids, contracts.AssignmentsCapability)
 	ids = append(ids, contracts.PanWriteIDs()...)
+	ids = append(ids, contracts.MailWriteIDs()...)
 	for _, id := range ids {
 		c, ok := contracts.PersonalMetadata(id)
 		if !ok || !policy.Executable(c) {
 			continue
 		}
 		switch {
+		case contracts.IsMailWrite(id):
+			c.InputSchema = contracts.MailWriteInputSchema(id)
 		case contracts.IsPanWrite(id):
 			c.InputSchema = contracts.PanWriteInputSchema(id)
 		case id == contracts.AssignmentsCapability:

@@ -24,6 +24,9 @@ func largestCampusResources(t *testing.T, id string) []string {
 	if contracts.IsPanWrite(id) {
 		rawSchema = contracts.PanWriteInputSchema(id)
 	}
+	if contracts.IsMailWrite(id) {
+		rawSchema = contracts.MailWriteInputSchema(id)
+	}
 	if json.Unmarshal(rawSchema, &schema) != nil {
 		t.Fatalf("invalid campus schema: %s", id)
 	}
@@ -43,6 +46,14 @@ func largestCampusResources(t *testing.T, id string) []string {
 	resources := make([]string, rules.MaxResources)
 	for i := range resources {
 		switch {
+		case id == contracts.MailDraftCreateCapability:
+			return []string{"mail:folder:6"}
+		case contracts.IsMailWrite(id):
+			if id == contracts.MailMoveCapability {
+				resources[i] = fmt.Sprintf("mail:move:2:%d", 999999999999999999-i)
+			} else {
+				resources[i] = fmt.Sprintf("mail:folder:%d", 999999999999999999-i)
+			}
 		case id == contracts.FitnessResultsCapability:
 			resources[i] = "fitness:term:" + strings.Repeat("x", 62) + fmt.Sprint(i)
 		case id == contracts.ActivityDetailCapability:
@@ -126,6 +137,7 @@ func TestDiscoveryCapacityCoversAllCurrentPersonalCapabilities(t *testing.T) {
 	ids := append([]string{contracts.AssignmentsCapability}, contracts.CanvasCapabilityIDs()...)
 	ids = append(ids, contracts.CampusCapabilityIDs()...)
 	ids = append(ids, contracts.PanWriteIDs()...)
+	ids = append(ids, contracts.MailWriteIDs()...)
 	for _, id := range ids {
 		metadata, known := contracts.PersonalMetadata(id)
 		if !known {

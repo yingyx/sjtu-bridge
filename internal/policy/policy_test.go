@@ -7,7 +7,7 @@ import (
 )
 
 func TestWriteCeilingAdmitsOnlyReviewedPrivateCreations(t *testing.T) {
-	for _, id := range contracts.PanWriteIDs() {
+	for _, id := range append(contracts.PanWriteIDs(), contracts.MailWriteIDs()...) {
 		original, ok := contracts.PersonalMetadata(id)
 		if !ok || !ExecutableWrite(original) || ExecutableRead(original) || PersonalAllowed(original) || Allowed("public", original, "") {
 			t.Fatal("write execution ceiling is not independent", id)
@@ -30,6 +30,19 @@ func TestWriteCeilingAdmitsOnlyReviewedPrivateCreations(t *testing.T) {
 				t.Fatal("metadata opted an unreviewed write into execution", id)
 			}
 		}
+	}
+}
+
+func TestDraftReplacementCannotOptIntoWriteCeiling(t *testing.T) {
+	c, ok := contracts.PersonalMetadata(contracts.MailDraftUpdateCapability)
+	if !ok || c.ExecutionRule != contracts.DisabledExecution || c.Reversibility != contracts.UnknownReversibility || len(c.Effects) != 1 || c.Effects[0] != contracts.DestructiveEffect || Executable(c) {
+		t.Fatal("draft replacement did not retain destructive disabled metadata")
+	}
+	// An existing grant or misleading metadata cannot override the explicit ID
+	// exclusion, even if the old reversible/none labels are supplied again.
+	c.ExecutionRule, c.Reversibility, c.Effects, c.Authorized = contracts.GrantExecution, contracts.Reversible, []contracts.Effect{contracts.NoEffect}, true
+	if ExecutableWrite(c) || Executable(c) {
+		t.Fatal("draft replacement bypassed the explicit write exclusion")
 	}
 }
 

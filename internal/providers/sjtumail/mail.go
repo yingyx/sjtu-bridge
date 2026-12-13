@@ -1,6 +1,6 @@
 // Package sjtumail reads independently authorized fixed mailbox views and
-// attachment content through the first-party Zimbra session, without marking
-// messages read, changing flags or sending mail.
+// attachment content through the first-party Zimbra session. Controlled mailbox
+// changes have a separate fixed write entry point; reads never change flags.
 package sjtumail
 
 import (
@@ -105,8 +105,15 @@ func soap(ctx context.Context, session *mailSession, operation, namespace string
 	if operation != "GetInfoRequest" && operation != "SearchRequest" && operation != "GetMsgRequest" && operation != "GetFolderRequest" {
 		return nil, contracts.Fail("PERMISSION_DENIED", "Mailbox operation denied")
 	}
+	return exchangeSOAP(ctx, session, operation, namespace, params, "")
+}
+func exchangeSOAP(ctx context.Context, session *mailSession, operation, namespace string, params map[string]any, change string) (json.RawMessage, error) {
 	params["_jsns"] = namespace
-	request := map[string]any{"Header": map[string]any{"context": map[string]any{"_jsns": "urn:zimbra", "format": map[string]string{"type": "js"}, "authToken": map[string]string{"_content": session.portal.Cookie("ZM_AUTH_TOKEN")}, "csrfToken": session.csrf}}, "Body": map[string]any{operation: params}}
+	soapContext := map[string]any{"_jsns": "urn:zimbra", "format": map[string]string{"type": "js"}, "authToken": map[string]string{"_content": session.portal.Cookie("ZM_AUTH_TOKEN")}, "csrfToken": session.csrf}
+	if change != "" {
+		soapContext["change"] = map[string]string{"token": change, "type": "mod"}
+	}
+	request := map[string]any{"Header": map[string]any{"context": soapContext}, "Body": map[string]any{operation: params}}
 	body, _ := json.Marshal(request)
 	defer clear(body)
 	u, _ := url.Parse(endpoint)
@@ -134,6 +141,9 @@ func soap(ctx context.Context, session *mailSession, operation, namespace string
 	}
 	if fault, ok := v.Body["Fault"]; ok {
 		// Classify only; never echo upstream text, addresses, tokens, or request.
+		if strings.Contains(string(fault), "mail.MODIFY_CONFLICT") {
+			return nil, contracts.Fail("CONFLICT", "Mailbox item changed; read it again before requesting another change")
+		}
 		if strings.Contains(string(fault), "AUTH_EXPIRED") || strings.Contains(string(fault), "AUTH_REQUIRED") {
 			return nil, contracts.Fail("AUTH_EXPIRED", "Mailbox session expired")
 		}

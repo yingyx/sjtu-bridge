@@ -68,6 +68,9 @@ func ValidCampusResource(id, ref string) bool {
 	if id == SecondClassSummaryCapability {
 		return ValidSecondClassSummaryResource(id, ref)
 	}
+	if IsMailWrite(id) {
+		return ValidMailWriteResource(id, ref)
+	}
 	if id == ActivityDetailCapability {
 		return ValidActivityExpansionResource(id, ref)
 	}

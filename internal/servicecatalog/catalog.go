@@ -245,6 +245,7 @@ func capabilityTasks() map[string][]string {
 	add("teaching-timetable", contracts.TimetableCapability, contracts.TimetableTermsCapability, contracts.TimetableSupplementCapability)
 	add("acmoj", contracts.AcmojIDs()...)
 	add("fitness-assessment", contracts.FitnessTermsCapability, contracts.FitnessResultsCapability, contracts.FitnessSwimmingCapability)
+	add("mail", contracts.MailWriteIDs()...)
 	add("mail", contracts.MailCapability, contracts.MailFoldersCapability, contracts.MailSearchCapability, contracts.MailMessageCapability, contracts.MailAttachmentCapability)
 	add("campus-activities", contracts.ActivityCapability, contracts.ActivityTypesCapability, contracts.ActivityCalendarCapability, contracts.ActivityCountsCapability, contracts.ActivityRegistrationsCapability, contracts.ActivityCollectionsCapability, contracts.ActivityDetailCapability, "development.activities.navigate")
 	add("second-class-records", contracts.SecondClassSummaryCapability, contracts.SecondClassHonorsCapability, contracts.SecondClassPracticeCapability, contracts.SecondClassEducationCapability)

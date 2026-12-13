@@ -290,6 +290,7 @@ func addPrivate(root *cobra.Command, out, diag io.Writer, input io.Reader, conne
 	assignments.AddCommand(list)
 	addCanvasCommands(root, connection, input, write)
 	addPanWriteCommands(root, connection, input, write)
+	addMailWriteCommands(root, connection, input, write)
 	for _, id := range contracts.CampusCapabilityIDs() {
 		metadata, _ := contracts.PersonalMetadata(id)
 		rules, _ := contracts.CampusRules(id)

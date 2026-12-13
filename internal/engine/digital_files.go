@@ -106,6 +106,10 @@ func projectDigital(id string, q contracts.CampusQuery, r contracts.CampusRecord
 			}
 			out.Sender, out.SentAt = m.Sender, m.SentAt
 			if id == contracts.MailMessageCapability {
+				if m.ModSeq != "" && !positiveID(m.ModSeq) {
+					return bad()
+				}
+				out.ModSeq = m.ModSeq
 				if m.ID != q.ItemID || !utf8.ValidString(m.Body) || utf8.RuneCountInString(m.Body) > 65536 || len(m.Attachments) > 100 {
 					return bad()
 				}

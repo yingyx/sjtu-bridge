@@ -33,6 +33,9 @@ func validPanDirectoryResource(ref string) bool {
 	return len(ref) <= 128 && strings.HasPrefix(ref, "pan:directory:") && ValidPanPath(strings.TrimPrefix(ref, "pan:directory:"), false)
 }
 func GrantRules(id string) (CampusReadRules, bool) {
+	if IsMailWrite(id) {
+		return MailWriteRules(id)
+	}
 	if IsPanWrite(id) {
 		return CampusReadRules{capability: id, View: "created_v1", MaxLimit: 1, MaxResources: 8}, true
 	}

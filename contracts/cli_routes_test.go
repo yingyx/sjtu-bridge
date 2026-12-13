@@ -21,6 +21,10 @@ func TestDomainRoutesPreserveCapabilityIdentity(t *testing.T) {
 		{SecondClassEducationCapability, "learning secondclass education"},
 		{SecondClassPracticeCapability, "development secondclass practice"},
 		{"digital.software.list", "digital software list"},
+		{MailFlagsCapability, "digital mail messages flags"},
+		{MailMoveCapability, "digital mail messages move"},
+		{MailDraftCreateCapability, "digital mail drafts create"},
+		{MailDraftUpdateCapability, "digital mail drafts update"},
 	} {
 		t.Run(test.id, func(t *testing.T) {
 			path := CLIPath(test.id)

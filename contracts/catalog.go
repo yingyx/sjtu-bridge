@@ -433,6 +433,7 @@ func utilityMetadata(id, title, provider string, aliases []string, description s
 
 // Keep production registration explicit and separate from provider research.
 func init() {
+	catalog = append(catalog, MailWriteMetadata()...)
 	catalog = append(catalog, ActivityExpansionMetadata()...)
 	catalog = append(catalog, SecondClassSummaryMetadata()...)
 	catalog = append(catalog, PublicExpansionMetadata()...)

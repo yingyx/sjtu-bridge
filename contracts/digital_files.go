@@ -215,6 +215,7 @@ type PanFile struct {
 	MIMEType   string `json:"mime_type"`
 }
 type MailItem struct {
+	ModSeq      string           `json:"modseq,omitempty"`
 	ID          string           `json:"id"`
 	FolderID    string           `json:"folder_id"`
 	ParentID    string           `json:"parent_id,omitempty"`
@@ -272,6 +273,9 @@ func digitalRecordSchema(id string) map[string]any {
 	case MailFoldersCapability, MailSearchCapability, MailMessageCapability:
 		key = "mail"
 		schema = obj(map[string]any{"id": s(18), "folder_id": s(18), "parent_id": s(18), "unread": n(), "count": n(), "sender": s(512), "sent_at": s(64), "body": s(65536), "truncated": b, "attachments": map[string]any{"type": "array", "maxItems": 100, "items": obj(map[string]any{"part": s(49), "name": s(512), "mime_type": s(256), "size": n()}, "part", "name", "mime_type", "size")}}, "id", "folder_id", "unread", "count", "truncated")
+		if id == MailMessageCapability {
+			schema["properties"].(map[string]any)["modseq"] = s(18)
+		}
 	default:
 		key = "forum"
 		schema = obj(map[string]any{"topic_id": s(18), "post_id": s(18), "category_ref": s(128), "url": s(512), "created_at": s(64), "body": s(32768), "truncated": b, "post_number": n(), "post_count": n(), "kind": n(), "read": b}, "topic_id", "url", "truncated", "read")

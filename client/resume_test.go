@@ -61,7 +61,7 @@ func TestResumableDownloadChecksPrefixAndContinues(t *testing.T) {
 func TestRequestContentCannotInvokeOtherOperations(t *testing.T) {
 	c, _, _ := contentFixture(t, 20)
 	c.http.Transport = responseTransport(func(*http.Request) (*http.Response, error) { t.Fatal("non-content invocation"); return nil, nil })
-	for _, id := range []string{contracts.AssignmentsCapability, contracts.PanUploadCapability} {
+	for _, id := range []string{contracts.AssignmentsCapability, contracts.MailMoveCapability} {
 		_, err := c.RequestContent(context.Background(), contracts.Invocation{Capability: id})
 		contentCode(t, err, "INVALID_ARGUMENT")
 	}

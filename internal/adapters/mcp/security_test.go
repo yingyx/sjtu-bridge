@@ -34,6 +34,14 @@ func TestAdaptersRejectUnexecutableMetadata(t *testing.T) {
 		"unknown_reversibility": func(c *contracts.Capability) { c.Reversibility = contracts.UnknownReversibility },
 		"missing_rule":          func(c *contracts.Capability) { c.ExecutionRule = "" },
 		"unreviewed":            func(c *contracts.Capability) { c.ID = "public.unreviewed.list" },
+		"draft replacement": func(c *contracts.Capability) {
+			*c, _ = contracts.PersonalMetadata(contracts.MailDraftUpdateCapability)
+			c.Authorized = true
+		},
+		"draft replacement with forged reversible labels": func(c *contracts.Capability) {
+			*c, _ = contracts.PersonalMetadata(contracts.MailDraftUpdateCapability)
+			c.ExecutionRule, c.Reversibility, c.Effects, c.Authorized = contracts.GrantExecution, contracts.Reversible, []contracts.Effect{contracts.NoEffect}, true
+		},
 	}
 	for name, mutate := range mutations {
 		for _, remote := range []bool{false, true} {
@@ -71,7 +79,7 @@ func TestAdaptersRejectUnexecutableMetadata(t *testing.T) {
 				if err != nil || len(nativeTools(listed.Tools)) != 0 {
 					t.Fatal("unexecutable capability was advertised", listed, err)
 				}
-				for _, tool := range []string{"campus_websites_list", "public_unreviewed_list", "prepare", "approve", "execute"} {
+				for _, tool := range []string{"campus_websites_list", "public_unreviewed_list", "digital_mail_drafts_update", "prepare", "approve", "execute"} {
 					if _, err := session.CallTool(ctx, &sdk.CallToolParams{Name: tool, Arguments: map[string]any{}}); err == nil {
 						t.Fatal("unimplemented execution tool accepted", tool)
 					}

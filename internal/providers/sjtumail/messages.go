@@ -195,14 +195,18 @@ type folderWire struct {
 	Children json.RawMessage `json:"folder"`
 }
 type messageWire struct {
-	ID     string      `json:"id"`
-	Folder string      `json:"l"`
-	Title  string      `json:"su"`
-	Date   int64       `json:"d"`
-	Flags  string      `json:"f"`
-	Mod    json.Number `json:"ms"`
-	Parts  []partWire  `json:"mp"`
-	People []struct {
+	AutoSend   json.Number `json:"autoSendTime"`
+	OriginalID string      `json:"origid"`
+	ReplyType  string      `json:"rt"`
+	IdentityID string      `json:"idnt"`
+	ID         string      `json:"id"`
+	Folder     string      `json:"l"`
+	Title      string      `json:"su"`
+	Date       int64       `json:"d"`
+	Flags      string      `json:"f"`
+	Mod        json.Number `json:"ms"`
+	Parts      []partWire  `json:"mp"`
+	People     []struct {
 		Type    string `json:"t"`
 		Address string `json:"a"`
 	} `json:"e"`
@@ -251,6 +255,12 @@ func projectMessage(m messageWire, body bool) (*contracts.MailItem, error) {
 	}
 	if !body {
 		return item, nil
+	}
+	if m.Mod.String() != "" {
+		if !messageID.MatchString(m.Mod.String()) {
+			return nil, mailChanged()
+		}
+		item.ModSeq = m.Mod.String()
 	}
 	count := 0
 	var text, htmlText strings.Builder
