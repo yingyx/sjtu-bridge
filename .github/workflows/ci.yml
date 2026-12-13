@@ -1,4 +1,4 @@
-name: Go checks
+name: Bridge checks
 on: [push, pull_request]
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
           cache: true
       - name: Format
         shell: bash
-        run: test -z "$(gofmt -l bridge client cmd contracts internal)"
+        run: test -z "$(gofmt -l bridge client cmd contracts examples/go internal)"
       - run: go test ./...
       - run: go vet ./...
       - run: go test -race ./...
@@ -27,5 +27,38 @@ jobs:
         run: ./scripts/build.ps1
       - name: Build Unix
         if: runner.os != 'Windows'
-        run: go build ./cmd/sjtu
+        run: go build ./cmd/sjtu ./cmd/sjtu-mcp
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+
+  sdk:
+    name: SDK and MCP (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: sdk/typescript/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
+      - name: Check Python annotations and lint
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install --only-binary=:all: mypy==1.18.2 ruff==0.14.10
+          python -m mypy --strict --python-version 3.10 sdk/python/sjtu_bridge sdk/python/examples/agenda.py
+          ruff check --target-version py310 sdk/python/sjtu_bridge sdk/python/examples sdk/python/tests scripts/check-sdks.py
+      - run: cargo fetch --manifest-path sdk/rust/Cargo.toml --locked
+      - run: cargo fmt --manifest-path sdk/rust/Cargo.toml --all -- --check
+      - run: cargo clippy --manifest-path sdk/rust/Cargo.toml --locked --offline --all-targets -- -D warnings
+      - name: Exercise all language clients and MCP against an isolated Broker
+        run: python -X utf8 -B scripts/check-sdks.py

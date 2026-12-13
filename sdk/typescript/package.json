@@ -1,0 +1,33 @@
+{
+  "name": "sjtu-bridge",
+  "version": "0.3.0",
+  "description": "Typed Node.js client for the local SJTU Bridge",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yingyx/sjtu-bridge.git",
+    "directory": "sdk/typescript"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "examples"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/client.test.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "22.18.0",
+    "typescript": "5.9.3"
+  }
+}

@@ -16,3 +16,12 @@ broker.lock
 .env
 .env.*
 !.env.example
+/sdk/typescript/node_modules/
+/sdk/typescript/dist/
+/sdk/typescript/*.tgz
+/sdk/rust/target/
+/sdk/python/**/__pycache__/
+/sdk/python/build/
+/sdk/python/dist/
+/sdk/python/*.egg-info/
+/sdk/python/.venv/
