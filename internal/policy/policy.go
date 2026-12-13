@@ -11,12 +11,16 @@ func ExecutableRead(c contracts.Capability) bool {
 	}
 	switch c.DataClass {
 	case contracts.PersonalData:
-		if contracts.IsDigitalRead(c.ID) || contracts.IsStudentRecordCapability(c.ID) || contracts.IsCollaborationCapability(c.ID) {
+		if contracts.IsStorageQuery(c.ID) || contracts.IsAcademicCapability(c.ID) || contracts.IsAcmoj(c.ID) || contracts.IsDigitalRead(c.ID) || contracts.IsStudentRecordCapability(c.ID) || contracts.IsCollaborationCapability(c.ID) {
 			known, ok := contracts.PersonalMetadata(c.ID)
 			return ok && c.Provider == known.Provider && c.ExecutionRule == contracts.GrantExecution && c.Delivery == contracts.QueryDelivery && len(c.Credentials) == 1 && c.Credentials[0] == known.Credentials[0]
 		}
 		provider := ""
 		switch c.ID {
+		case contracts.SecondClassSummaryCapability:
+			provider = "dekt"
+		case contracts.ActivityDetailCapability:
+			provider = "activity"
 		case contracts.TimetableCapability:
 			provider = "teaching"
 		case contracts.MailCapability:
@@ -51,6 +55,11 @@ func ExecutableRead(c contracts.Capability) bool {
 		}
 	default:
 		return false
+	}
+	for _, reviewed := range contracts.PublicExpansionMetadata() {
+		if c.ID == reviewed.ID {
+			return c.Provider == reviewed.Provider && c.Delivery == contracts.QueryDelivery
+		}
 	}
 	switch c.ID {
 	case contracts.AIStatusCapability, contracts.AIUsageCapability:

@@ -138,6 +138,11 @@ func (p *Personal) invokeCampus(ctx context.Context, token string, inv contracts
 			if e != nil {
 				return e
 			}
+		} else if inv.Capability == contracts.SecondClassSummaryCapability {
+			row, e = contracts.ProjectSecondClassSummary(q, r)
+			if e != nil {
+				return e
+			}
 		} else if contracts.IsSecondClassCapability(inv.Capability) {
 			row, e = projectSecondClassRecord(inv.Capability, q, r)
 			if e != nil {
@@ -164,6 +169,27 @@ func (p *Personal) invokeCampus(ctx context.Context, token string, inv contracts
 			if e != nil {
 				return e
 			}
+		} else if inv.Capability == contracts.ActivityDetailCapability {
+			row, e = contracts.ProjectActivityDetail(q, r)
+			if e != nil {
+				return e
+			}
+		} else if contracts.IsStorageQuery(inv.Capability) {
+			row, e = projectStorage(inv.Capability, q, r)
+			if e != nil {
+				return e
+			}
+		} else if contracts.IsAcademicCapability(inv.Capability) {
+			row, e = contracts.ProjectAcademic(inv.Capability, q, r)
+			if e != nil {
+				return e
+			}
+		} else if contracts.IsAcmoj(inv.Capability) {
+			projected, err := contracts.ProjectAcmoj(inv.Capability, r.Acmoj)
+			if err != nil {
+				return err
+			}
+			row.Acmoj = projected
 		} else if contracts.IsDigitalRead(inv.Capability) {
 			row, e = projectDigital(inv.Capability, q, r)
 			if e != nil {

@@ -77,7 +77,7 @@ func addPrivate(root *cobra.Command, out, diag io.Writer, input io.Reader, conne
 		}
 		kind, known := contracts.CredentialKind(provider)
 		if !known {
-			return contracts.Fail("INVALID_ARGUMENT", "Use --provider canvas, jcourse, shuiyuan, teaching, sjtumail, activity, dekt, electric, bath, pan, mlearning, campuscard, calendar, myportal, meeting or transcribe")
+			return contracts.Fail("INVALID_ARGUMENT", "Use --provider canvas, jcourse, acmoj, shuiyuan, fitness, teaching, sjtumail, activity, dekt, electric, bath, pan, mlearning, campuscard, calendar, myportal, meeting or transcribe")
 		}
 		if browserContext && kind != "JAAuthCookie" {
 			return contracts.Fail("INVALID_ARGUMENT", "Browser session context is only for campus JAAuthCookie providers")
@@ -117,7 +117,7 @@ func addPrivate(root *cobra.Command, out, diag io.Writer, input io.Reader, conne
 		}
 		return write(v)
 	}}
-	importCmd.Flags().StringVar(&provider, "provider", "", "canvas (Token), jcourse (API Key), shuiyuan (read User API Key), teaching / sjtumail / activity / dekt / electric / bath / pan / mlearning / campuscard / calendar / myportal / meeting / transcribe (JAAuthCookie, independently verified portal account)")
+	importCmd.Flags().StringVar(&provider, "provider", "", "canvas (Token), jcourse (API Key), acmoj (PAT), shuiyuan (read User API Key), fitness / teaching / sjtumail / activity / dekt / electric / bath / pan / mlearning / campuscard / calendar / myportal / meeting / transcribe (JAAuthCookie, independently verified portal account)")
 	importCmd.Flags().StringVar(&label, "account", "main", "Local account label (not an authorization key)")
 	importCmd.Flags().BoolVar(&browserContext, "browser-context", false, "Optionally import trusted-device Cookie and original browser User-Agent using hidden terminal input")
 	authCmd.AddCommand(importCmd)

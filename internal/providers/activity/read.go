@@ -170,6 +170,9 @@ func continuation(rows []contracts.CampusRecord, total int, q contracts.CampusQu
 // Read authenticates the bound account before any business query. Each resource
 // has its own capability/grant; category membership never authorizes a read.
 func (s *Service) Read(ctx context.Context, secret []byte, account string, q contracts.CampusQuery, next string) (domain.CampusPage, error) {
+	if q.View == "activity_detail_v1" {
+		return s.readDetail(ctx, secret, account, q, next)
+	}
 	r, ok := specFor(q)
 	if !ok || q.AccountRef != account || !strings.HasPrefix(account, "activity:user:") || len(next) > 128 {
 		return domain.CampusPage{}, contracts.Fail("INVALID_ARGUMENT", "Expected a reviewed own-account activity query")

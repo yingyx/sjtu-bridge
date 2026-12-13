@@ -162,6 +162,9 @@ func honorAvailability(raw json.RawMessage) (json.RawMessage, []string, error) {
 }
 
 func (x *session) records(ctx context.Context, account, resource string) ([]contracts.CampusRecord, []string, error) {
+	if resource == "dekt:summary:self" {
+		return x.summary(ctx, resource)
+	}
 	type endpoint struct {
 		path    string
 		modules []module
@@ -212,6 +215,10 @@ func (x *session) records(ctx context.Context, account, resource string) ([]cont
 }
 
 func scope(q contracts.CampusQuery) (string, bool) {
+	if q.View == "secondclass_summary_v1" {
+		rules, _ := contracts.SecondClassSummaryRules(contracts.SecondClassSummaryCapability)
+		return rules.Coverage, contracts.SecondClassSummaryQueryValid(contracts.SecondClassSummaryCapability, q)
+	}
 	capabilities := map[string]string{"dekt:honors:self": contracts.SecondClassHonorsCapability, "dekt:practice:self": contracts.SecondClassPracticeCapability, "dekt:education:self": contracts.SecondClassEducationCapability}
 	rules, ok := contracts.CampusRules(capabilities[q.ResourceRef])
 	return rules.Coverage, ok && rules.ValidQuery(q)

@@ -31,7 +31,7 @@ type Service struct {
 }
 
 func Allowed(u *url.URL) bool {
-	return campussession.LoginAllowed(u, Host) || (transport.ExactHTTPS(u, Host) && u.String() == endpoint) || recordsAllowed(u)
+	return campussession.LoginAllowed(u, Host) || (transport.ExactHTTPS(u, Host) && u.String() == endpoint) || recordsAllowed(u) || termIndexAllowed(u)
 }
 func New() (*Service, func()) {
 	p := transport.NewSecure(Host, Allowed)
@@ -152,6 +152,12 @@ func parse(body []byte, resource, year, xqm string) ([]contracts.CampusRecord, s
 // Read refetches the same bounded term, verifies its identity, and binds offset
 // pagination to the returned snapshot. No personal response is cached.
 func (s *Service) Read(ctx context.Context, secret []byte, account string, q contracts.CampusQuery, next string) (domain.CampusPage, error) {
+	if q.View == "teaching_terms_v1" {
+		return s.readTerms(ctx, secret, account, q, next)
+	}
+	if q.View == "teaching_supplement_v1" {
+		return s.readSupplement(ctx, secret, account, q, next)
+	}
 	if q.View == "grades_v1" || q.View == "exams_v1" || q.View == "grade_components_v1" {
 		return s.readRecords(ctx, secret, account, q, next)
 	}

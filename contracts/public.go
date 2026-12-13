@@ -18,6 +18,9 @@ func ValidDiningCanteen(id string) bool {
 // PublicInputSchema defines service-specific filters outside the shared Engine.
 // A schema describes accepted input; execution still requires policy admission.
 func PublicInputSchema(id string) json.RawMessage {
+	if s := PublicExpansionInputSchema(id); s != nil {
+		return s
+	}
 	if schema := AIPublicInputSchema(id); schema != nil {
 		return schema
 	}

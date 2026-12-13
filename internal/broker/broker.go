@@ -21,6 +21,7 @@ import (
 	"github.com/yingyx/sjtu-bridge/internal/domain"
 	"github.com/yingyx/sjtu-bridge/internal/engine"
 	"github.com/yingyx/sjtu-bridge/internal/local"
+	"github.com/yingyx/sjtu-bridge/internal/providers/acmoj"
 	"github.com/yingyx/sjtu-bridge/internal/providers/activity"
 	"github.com/yingyx/sjtu-bridge/internal/providers/bath"
 	"github.com/yingyx/sjtu-bridge/internal/providers/calendar"
@@ -28,6 +29,7 @@ import (
 	"github.com/yingyx/sjtu-bridge/internal/providers/canvas"
 	"github.com/yingyx/sjtu-bridge/internal/providers/dekt"
 	"github.com/yingyx/sjtu-bridge/internal/providers/electric"
+	"github.com/yingyx/sjtu-bridge/internal/providers/fitness"
 	"github.com/yingyx/sjtu-bridge/internal/providers/jcourse"
 	"github.com/yingyx/sjtu-bridge/internal/providers/meeting"
 	"github.com/yingyx/sjtu-bridge/internal/providers/mlearning"
@@ -138,6 +140,10 @@ func Run(ctx context.Context) error {
 	b := New(s, canvas.Service{Client: upstream, RecordingClient: recordings}, audit, owner, endpoint)
 	teachingService, closeTeaching := teaching.New()
 	defer closeTeaching()
+	acmojService, closeAcmoj := acmoj.New()
+	defer closeAcmoj()
+	fitnessService, closeFitness := fitness.New()
+	defer closeFitness()
 	mailService, closeMail := sjtumail.New()
 	defer closeMail()
 	activityService, closeActivity := activity.New()
@@ -166,7 +172,7 @@ func Run(ctx context.Context) error {
 	defer closeMeet()
 	ai, closeAI := transcribe.New()
 	defer closeAI()
-	b.Engine.CampusProviders = map[string]domain.Campus{"teaching": teachingService, "sjtumail": mailService, "activity": activityService, "dekt": dektService, "electric": electricService, "bath": bathService, "jcourse": jcourseService, "pan": panService, "shuiyuan": forumService, "mlearning": ml, "campuscard": card, "calendar": cal, "myportal": my, "meeting": meet, "transcribe": ai}
+	b.Engine.CampusProviders = map[string]domain.Campus{"acmoj": acmojService, "fitness": fitnessService, "teaching": teachingService, "sjtumail": mailService, "activity": activityService, "dekt": dektService, "electric": electricService, "bath": bathService, "jcourse": jcourseService, "pan": panService, "shuiyuan": forumService, "mlearning": ml, "campuscard": card, "calendar": cal, "myportal": my, "meeting": meet, "transcribe": ai}
 	return b.Serve(ctx, l)
 }
 func (b *Broker) Serve(ctx context.Context, l net.Listener) error {

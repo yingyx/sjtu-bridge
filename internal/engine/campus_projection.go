@@ -16,12 +16,24 @@ func campusUnavailableModules(id string, modules []string) ([]string, error) {
 	if len(modules) == 0 {
 		return nil, nil
 	}
-	if !contracts.IsSecondClassCapability(id) || len(modules) > len(contracts.SecondClassModules(id)) {
+	allowed := contracts.SecondClassModules(id)
+	if id == contracts.SecondClassSummaryCapability {
+		allowed = contracts.SecondClassSummaryModules()
+	}
+	if (!contracts.IsSecondClassCapability(id) && id != contracts.SecondClassSummaryCapability) || len(modules) > len(allowed) {
 		return nil, contracts.Fail("UPSTREAM_CHANGED", "Invalid unavailable campus modules")
 	}
 	seen := map[string]bool{}
 	for _, module := range modules {
-		if !contracts.ValidSecondClassModule(id, module) || seen[module] {
+		valid := contracts.ValidSecondClassModule(id, module)
+		if id == contracts.SecondClassSummaryCapability {
+			for _, v := range allowed {
+				if v == module {
+					valid = true
+				}
+			}
+		}
+		if !valid || seen[module] {
 			return nil, contracts.Fail("UPSTREAM_CHANGED", "Invalid unavailable second-class module")
 		}
 		seen[module] = true

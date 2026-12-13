@@ -13,7 +13,7 @@ import (
 
 // Normalize accepts one credential value, not an HTTP header or cookie dump.
 func Normalize(provider string, secret []byte) ([]byte, error) {
-	if provider != "canvas" && provider != "jaccount" && provider != "jcourse" && provider != "shuiyuan" {
+	if provider != "canvas" && provider != "jaccount" && provider != "jcourse" && provider != "shuiyuan" && provider != "acmoj" {
 		return nil, contracts.Fail("UNSUPPORTED", "Unknown credential provider")
 	}
 	value := string(secret)
@@ -51,6 +51,9 @@ func ReadCredential(input io.Reader, diagnostics io.Writer, provider string, per
 	}
 	f := input.(*os.File)
 	label := "Canvas Token"
+	if provider == "acmoj" {
+		label = "ACMOJ PAT"
+	}
 	if provider == "jcourse" {
 		label = "jCourse API Key"
 	}

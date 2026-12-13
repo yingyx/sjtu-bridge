@@ -7,6 +7,10 @@ import "strings"
 // an ID from a command path or tool name.
 func CLIPath(id string) []string {
 	switch id {
+	case TeachingNoticesFulltext:
+		return []string{"learning", "notices", "fulltext"}
+	case TeachingNoticesGet:
+		return []string{"learning", "notices", "get"}
 	case "public.calendars.list":
 		return []string{"learning", "calendars", "list"}
 	case "public.notices.list":

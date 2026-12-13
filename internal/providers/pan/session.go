@@ -58,6 +58,9 @@ var userIDPattern = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
 // quota prerequisites. Additional reviewed file endpoints are explicit;
 // unopened personal spaces are never initialized by a read.
 func Allowed(u *url.URL) bool {
+	if storageAllowed(u) {
+		return true
+	}
 	if writeAllowed(u) {
 		return true
 	}

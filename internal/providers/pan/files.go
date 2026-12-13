@@ -161,21 +161,11 @@ func fileProjection(w fileWire, p string) (*contracts.PanFile, error) {
 	}
 	var size *int64
 	if w.Kind == "file" {
-		var n int64
-		var str string
-		if json.Unmarshal(w.Size, &str) == nil {
-			var e error
-			n, e = strconv.ParseInt(str, 10, 64)
-			if e != nil {
-				return nil, changed()
-			}
-		} else if json.Unmarshal(w.Size, &n) != nil {
-			return nil, changed()
+		var e error
+		size, e = storageSize(w.Size)
+		if e != nil {
+			return nil, e
 		}
-		if n < 0 {
-			return nil, changed()
-		}
-		size = &n
 	}
 	ct := w.ContentType
 	if ct == "" {

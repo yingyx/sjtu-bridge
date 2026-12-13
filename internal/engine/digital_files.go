@@ -20,7 +20,7 @@ import (
 func (p *Personal) invokeDigitalContent(ctx context.Context, token string, inv contracts.Invocation, send func([]byte) error) (err error) {
 	ctx, request := p.startRequest(ctx, inv.Capability)
 	defer request.finish(&err)
-	if (inv.Capability != contracts.PanContentCapability && inv.Capability != contracts.MailAttachmentCapability) || inv.AccountRef != "" || p.Content == nil {
+	if (inv.Capability != contracts.PanContentCapability && inv.Capability != contracts.MailAttachmentCapability && inv.Capability != contracts.AcmojAttachmentContentCapability) || inv.AccountRef != "" || p.Content == nil {
 		return contracts.Fail("PERMISSION_DENIED", "Content service is unavailable")
 	}
 	q, e := parseCampus(inv.Capability, inv.Input)
@@ -37,6 +37,9 @@ func (p *Personal) invokeDigitalContent(ctx context.Context, token string, inv c
 	}
 	scope := q.Scope(inv.Capability)
 	object := q.Path
+	if inv.Capability == contracts.AcmojAttachmentContentCapability {
+		object = q.ItemID
+	}
 	if inv.Capability == contracts.MailAttachmentCapability {
 		b, _ := json.Marshal(map[string]string{"id": q.ItemID, "part": q.Part})
 		object = string(b)

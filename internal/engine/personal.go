@@ -203,7 +203,7 @@ func (p *Personal) Invoke(ctx context.Context, token string, inv contracts.Invoc
 	if inv.Capability == contracts.CanvasFileContent || inv.Capability == contracts.CanvasRecordingContent {
 		return p.invokeCanvasContent(ctx, token, inv, send)
 	}
-	if inv.Capability == contracts.PanContentCapability || inv.Capability == contracts.MailAttachmentCapability {
+	if inv.Capability == contracts.PanContentCapability || inv.Capability == contracts.MailAttachmentCapability || inv.Capability == contracts.AcmojAttachmentContentCapability {
 		return p.invokeDigitalContent(ctx, token, inv, send)
 	}
 	if _, known := contracts.CanvasRules(inv.Capability); known {

@@ -6,11 +6,14 @@ import (
 	"github.com/yingyx/sjtu-bridge/internal/engine"
 	"github.com/yingyx/sjtu-bridge/internal/providers/campusai"
 	"github.com/yingyx/sjtu-bridge/internal/providers/campusfeed"
+	"github.com/yingyx/sjtu-bridge/internal/providers/campusnews"
 	"github.com/yingyx/sjtu-bridge/internal/providers/campuspublic"
 	"github.com/yingyx/sjtu-bridge/internal/providers/ids"
+	"github.com/yingyx/sjtu-bridge/internal/providers/librarydiscovery"
 	"github.com/yingyx/sjtu-bridge/internal/providers/publicindex"
 	"github.com/yingyx/sjtu-bridge/internal/providers/publicinfo"
 	"github.com/yingyx/sjtu-bridge/internal/providers/servicenav"
+	"github.com/yingyx/sjtu-bridge/internal/providers/shuttle"
 	"github.com/yingyx/sjtu-bridge/internal/transport"
 )
 
@@ -21,6 +24,9 @@ func New(profile string) (*engine.Engine, func(), error) {
 	buildings := ids.New()
 	ai := campusai.New()
 	indexes := publicindex.New()
+	news := campusnews.New()
+	library := librarydiscovery.New()
+	buses := shuttle.New()
 	close := func() {
 		client.Close()
 		queries.Close()
@@ -28,11 +34,15 @@ func New(profile string) (*engine.Engine, func(), error) {
 		buildings.Close()
 		ai.Close()
 		indexes.Close()
+		news.Close()
+		library.Close()
+		buses.Close()
 	}
 	definitions, err := capabilities.Public(map[string]domain.PublicReader{
 		"publicinfo": publicinfo.New(client), "servicenav": servicenav.Provider{},
 		"campuspublic": queries, "campusfeed": feeds, "ids": buildings,
 		"campusai": ai, "publicindex": indexes,
+		"campusnews": news, "librarydiscovery": library, "shuttle": buses,
 	})
 	if err != nil {
 		close()

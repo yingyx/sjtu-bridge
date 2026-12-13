@@ -47,10 +47,10 @@ func TestUnconnectedTaskDiscoveryAndDetails(t *testing.T) {
 		args []string
 		ids  []string
 	}{
-		{[]string{"search", "云盘"}, []string{contracts.PanMkdirCapability, contracts.PanContentCapability, contracts.PanInfoCapability, contracts.PanFilesCapability, contracts.PanUploadCapability, contracts.PanQuotaCapability}},
+		{[]string{"search", "云盘"}, []string{contracts.PanMkdirCapability, contracts.PanContentCapability, contracts.PanInfoCapability, contracts.PanHistoryCapability, contracts.PanFilesCapability, contracts.PanSearchCapability, contracts.PanUploadCapability, contracts.PanQuotaCapability, contracts.PanRecycleCapability}},
 		{[]string{"search", "水源"}, []string{contracts.ShuiyuanNotificationsCapability, contracts.ShuiyuanPostsCapability, contracts.ShuiyuanSearchCapability, contracts.ShuiyuanTopicCapability, contracts.ShuiyuanTopicsCapability}},
-		{[]string{"search", "教务 通知"}, []string{"public.notices.list", "public.notices.search"}},
-		{[]string{"list", "--category", "learning", "--service", "教务处"}, []string{"public.calendars.list", "public.notices.list", "public.notices.search"}},
+		{[]string{"search", "教务 通知"}, []string{contracts.TeachingNoticesFulltext, contracts.TeachingNoticesGet, "public.notices.list", "public.notices.search"}},
+		{[]string{"list", "--category", "learning", "--service", "教务处"}, []string{"public.calendars.list", contracts.TeachingNoticesFulltext, contracts.TeachingNoticesGet, "public.notices.list", "public.notices.search"}},
 		{[]string{"search", "软件目录"}, []string{"digital.software.list"}},
 		{[]string{"search", "空闲教室"}, []string{"learning.classrooms.available"}},
 		{[]string{"list", "--category", "research", "--task-group", "activities"}, []string{}},

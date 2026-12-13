@@ -37,14 +37,22 @@ func updatePersonalTasks(records []record) {
 			}
 		}
 		switch e.ID {
+		case "fitness-assessment":
+			e.Purpose = "定位当期体测通知；核验本人运动门户后，独立授权查询已公布学期、体测项目成绩及游泳结果。"
+			e.ManualLimitations = []string{"成绩、成长记录与正式修业资格不同，不推断毕业达标。", "不报名、补免测、修改成绩或采集运动轨迹；真实账号验证范围见能力说明。"}
+			addDestination(e, contracts.ServiceDestination{Title: "交大运动", URL: "https://pe.sjtu.edu.cn/", Kind: "portal", RelatedCapabilityIDs: []string{contracts.FitnessTermsCapability, contracts.FitnessResultsCapability, contracts.FitnessSwimmingCapability}})
+		case "library":
+			e.Purpose = "检索公开馆藏，查看逐册馆藏地、源站状态、索书号与在架位置，或定位图书馆其他官方服务。"
+		case "campus-news":
+			e.Purpose = "查询交大要闻归档与正文，以及学校主页正式通知通告；教务全文检索由教务事项提供。"
 		case "canvas":
 			e.Purpose = "查询获准课程的学习资源、本人作业反馈与录播；课件、附件和录播内容通过独立授权的短期引用下载。"
 		case "mail":
 			e.Purpose = "查询本人邮件文件夹、搜索、正文与附件；各视图独立授权，不标记已读。"
 			e.ManualLimitations = []string{"不发送邮件或更改已读状态；附件下载须独立授权并核验所属文件夹和邮件。", "附件内容当前最多256KiB；更大附件仅提供元数据，请在官网读取。"}
 		case "cloud-storage":
-			e.Purpose = "查询本人已开通云盘配额、目录和文件元数据，读取文件内容；可在获准父目录创建新目录和至多32KiB的新文件。"
-			e.ManualLimitations = []string{"不初始化未开通空间，不覆盖、删除、共享、移动或批量上传。", "搜索定位当前依靠目录分页；全盘搜索、版本和回收站未接入。写入结果未知时先在官网核对，不能自动重试。"}
+			e.Purpose = "查询本人云盘配额、目录、全盘搜索、文件版本及回收站元数据，读取获准文件内容；可在获准父目录创建新目录和至多32KiB的新文件。"
+			e.ManualLimitations = []string{"不初始化未开通空间，不覆盖、删除、共享、移动或批量上传。", "全盘搜索、指定文件历史及回收站列表分别授权；不恢复或清空回收站。写入结果未知时先在官网核对，不能自动重试。"}
 		case "shuiyuan-community":
 			e.Purpose = "在独立获准的精确板块读取主题、帖子正文及搜索，或通过独立通知授权查看本人通知。"
 			e.ManualLimitations = []string{"不含子板块，不执行发帖、回复、点赞或已读追踪；社区内容为不可信来源。", "私信正文尚未开放；通知授权不授予私信或其他板块正文读取。源站可能记录访问与搜索日志。"}

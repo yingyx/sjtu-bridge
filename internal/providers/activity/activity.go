@@ -1,5 +1,5 @@
 // Package activity reads visible campus activities and the bound account's
-// own registration and collection summaries. Business writes, activity details,
+// own registration and collection summaries. Business writes,
 // participant directories and quota monitoring are absent from its allowlist.
 package activity
 
@@ -46,6 +46,9 @@ func Allowed(u *url.URL) bool {
 	q, ok := sso.Values(u, 24)
 	if !ok {
 		return false
+	}
+	if strings.HasPrefix(u.Path, "/api/v1/activity/") && numericID(strings.TrimPrefix(u.Path, "/api/v1/activity/")) {
+		return len(q) == 0
 	}
 	switch u.Path {
 	case "/api/v1/login/url", "/api/v1/profile":

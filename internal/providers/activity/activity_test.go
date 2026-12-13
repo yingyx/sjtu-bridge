@@ -159,7 +159,7 @@ func TestHiddenLocationAndEmpty(t *testing.T) {
 }
 
 func TestClosedEndpointsAndAuthFailures(t *testing.T) {
-	for _, raw := range []string{api + "/activity/7", api + "/activity/list", api + "/logout", api + "/activity/calendar/count", api + "/activity/collect", api + "/activity/list/home?page=1&per_page=20&time_sort=desc&can_apply_with_quota=true", api + "/activity/list/home?page=1&per_page=21&time_sort=desc", api + "/profile?user=other"} {
+	for _, raw := range []string{api + "/activity/7?detail=1", api + "/activity/list", api + "/logout", api + "/activity/calendar/count", api + "/activity/collect", api + "/activity/list/home?page=1&per_page=20&time_sort=desc&can_apply_with_quota=true", api + "/activity/list/home?page=1&per_page=21&time_sort=desc", api + "/profile?user=other"} {
 		u, _ := url.Parse(raw)
 		if Allowed(u) {
 			t.Fatal("unreviewed or quota endpoint allowed", raw)

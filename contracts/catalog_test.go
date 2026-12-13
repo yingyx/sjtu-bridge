@@ -49,7 +49,7 @@ func TestTaskSearchUsesSuppliedPositiveMetadataWithoutGrantingAccess(t *testing.
 	}{
 		{"chinese task", CapabilityFilter{Query: "作业 截止时间"}, []string{AssignmentsCapability}},
 		{"english alias", CapabilityFilter{Query: "CANVAS ddl"}, []string{AssignmentsCapability}},
-		{"category and service", CapabilityFilter{Category: "学习与教学", Service: "教务处"}, []string{"public.calendars.list", "public.notices.list", "public.notices.search"}},
+		{"category and service", CapabilityFilter{Category: "学习与教学", Service: "教务处"}, []string{"public.calendars.list", "public.notices.fulltext", "public.notices.get", "public.notices.list", "public.notices.search"}},
 		{"service case", CapabilityFilter{Service: "canvas"}, []string{AssignmentsCapability}},
 		{"category excludes", CapabilityFilter{Query: "作业", Category: "campus"}, []string{}},
 		{"exact id", CapabilityFilter{Query: "public.services.list"}, []string{"public.services.list"}},
@@ -175,7 +175,7 @@ func TestCrossListingsMatchOnePathWithoutDuplicatingCapability(t *testing.T) {
 	}{
 		{"development", "activities", 4}, {"learning", "practice", 3},
 		{"development", "practice", 0}, {"科研与实验", "科研计算与数据", 2},
-		{"library", "resources", 1},
+		{"library", "resources", 3},
 	} {
 		got, err := FilterCapabilities(caps, CapabilityFilter{Category: test.category, TaskGroup: test.group})
 		if err != nil || len(got) != test.count {

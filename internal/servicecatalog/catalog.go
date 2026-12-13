@@ -242,10 +242,12 @@ func capabilityTasks() map[string][]string {
 	for _, op := range []string{"courses", "filters", "hot", "course", "reviews", "review_filters", "review_trend", "teachers", "teacher_filters", "teacher", "teacher_courses", "enrolled", "followed", "ignored"} {
 		add("jcourse", contracts.JCoursePrefix+op)
 	}
-	add("teaching-timetable", contracts.TimetableCapability)
+	add("teaching-timetable", contracts.TimetableCapability, contracts.TimetableTermsCapability, contracts.TimetableSupplementCapability)
+	add("acmoj", contracts.AcmojIDs()...)
+	add("fitness-assessment", contracts.FitnessTermsCapability, contracts.FitnessResultsCapability, contracts.FitnessSwimmingCapability)
 	add("mail", contracts.MailCapability, contracts.MailFoldersCapability, contracts.MailSearchCapability, contracts.MailMessageCapability, contracts.MailAttachmentCapability)
-	add("campus-activities", contracts.ActivityCapability, contracts.ActivityTypesCapability, contracts.ActivityCalendarCapability, contracts.ActivityCountsCapability, contracts.ActivityRegistrationsCapability, contracts.ActivityCollectionsCapability, "development.activities.navigate")
-	add("second-class-records", contracts.SecondClassHonorsCapability, contracts.SecondClassPracticeCapability, contracts.SecondClassEducationCapability)
+	add("campus-activities", contracts.ActivityCapability, contracts.ActivityTypesCapability, contracts.ActivityCalendarCapability, contracts.ActivityCountsCapability, contracts.ActivityRegistrationsCapability, contracts.ActivityCollectionsCapability, contracts.ActivityDetailCapability, "development.activities.navigate")
+	add("second-class-records", contracts.SecondClassSummaryCapability, contracts.SecondClassHonorsCapability, contracts.SecondClassPracticeCapability, contracts.SecondClassEducationCapability)
 	add("dorm-electricity", contracts.ElectricityBalanceCapability, contracts.ElectricityHistoryCapability)
 	add("dorm-bath", contracts.BathBindingCapability, contracts.BathDevicesCapability, contracts.BathUsageCapability)
 	add("teaching-information", "public.calendars.list", "public.notices.list", "public.notices.search")
@@ -255,6 +257,11 @@ func capabilityTasks() map[string][]string {
 	add("ids-lost-found", "life.lostfound.list", "life.lostfound.navigate")
 	add("licensed-software", "digital.software.list", "digital.software.navigate")
 	add("library-borrowing", "library.borrowing.list")
+	add("library", contracts.LibraryCatalogSearch, contracts.LibraryCatalogGet)
+	add("teaching-information", contracts.TeachingNoticesFulltext, contracts.TeachingNoticesGet)
+	add("campus-news", contracts.CampusNewsArchive, contracts.CampusNewsGet, contracts.CampusAnnouncementsList, contracts.CampusAnnouncementsGet)
+	add("campus-shuttle", contracts.ShuttleRoutes, contracts.ShuttleGet)
+	add("cloud-storage", contracts.StorageIDs()...)
 	add("hospital-notices", "life.health.list", "life.health.get")
 	add("youth-notices", "development.notices.list", "development.notices.get")
 	add("hpc", "research.hardware.list", "research.computing.navigate")
@@ -386,6 +393,7 @@ func buildRecords() []record {
 	result = mergeReviewedRecords(result, collaborationExpansionRecords())
 	result = mergeReviewedRecords(result, aiExpansionRecords())
 	result = mergeReviewedRecords(result, personalExpansionRecords())
+	result = mergeReviewedRecords(result, expandedQueryRecords())
 	updatePersonalTasks(result)
 	// Coalesce exact locators, keeping distinct downstream action descriptions.
 	for i := range result {

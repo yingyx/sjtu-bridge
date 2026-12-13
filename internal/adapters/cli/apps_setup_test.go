@@ -176,6 +176,17 @@ func TestAppSetupRejectsExpiredAppAndNonTerminalBeforeMutation(t *testing.T) {
 	}
 }
 
+func TestAppSetupFixedPageSize(t *testing.T) {
+	f := &setupFake{status: syntheticSetupStatus(false)}
+	f.status["credentials"] = map[string]any{"test": map[string]any{"provider": "pan", "account_ref": "pan:user:synthetic", "active": true}}
+	input := fmt.Sprintf("1\n%d\n1\n\nyes\n", setupCapabilityNumber("pan", contracts.PanSearchCapability))
+	_, err := runAppSetup(context.Background(), "files", filepath.Join(t.TempDir(), "files.json"), 7, strings.NewReader(input), io.Discard, f.deps())
+	grants := mutationRequests(f.requests)
+	if err != nil || len(grants) != 2 || grants[1].Limit != 20 || len(grants[1].Resources) != 1 || grants[1].Resources[0] != "pan:search:self" {
+		t.Fatalf("fixed grant boundary: %v, %v", err, grants)
+	}
+}
+
 func TestAppSetupFixedResourceUsesSharedSchema(t *testing.T) {
 	f := &setupFake{status: map[string]any{
 		"apps": []any{}, "grants": map[string]any{},

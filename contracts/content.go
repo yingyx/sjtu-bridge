@@ -47,7 +47,7 @@ type ContentReadRequest struct {
 // It grants no authority to issue or consume references.
 func DeliversContent(id string) bool {
 	switch id {
-	case CanvasFileContent, CanvasRecordingContent, PanContentCapability, MailAttachmentCapability:
+	case CanvasFileContent, CanvasRecordingContent, PanContentCapability, MailAttachmentCapability, AcmojAttachmentContentCapability:
 		return true
 	}
 	return false

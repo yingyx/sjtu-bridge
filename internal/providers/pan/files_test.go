@@ -20,6 +20,11 @@ func TestFileMediaTypeCanonicalForContentDescriptor(t *testing.T) {
 	}
 }
 
+func TestFileProjectionRejectsNullSize(t *testing.T) {
+	_, e := fileProjection(fileWire{Name: "probe.txt", Kind: "file", Size: json.RawMessage(`null`)}, "probe.txt")
+	errCode(t, e, "UPSTREAM_CHANGED")
+}
+
 func TestUnopenedSpaceNeverInitializedByFilesOrWrite(t *testing.T) {
 	for _, write := range []bool{false, true} {
 		s, f, _ := setup(t, `{"hasPersonalSpace":false}`)
