@@ -29,7 +29,7 @@ func shuiyuanAuthorizeCommand(out, diag io.Writer, input io.Reader, jsonOutput, 
 		// Fail before generating the browser authorization request if the local
 		// owner connection is unavailable. Status never contains credential values.
 		var status json.RawMessage
-		if err := broker.OwnerCall(cmd.Context(), broker.AdminRequest{Action: "status"}, &status); err != nil {
+		if err := broker.OwnerCall(cmd.Context(), broker.AdminRequest{Action: "status", StatusView: "credentials"}, &status); err != nil {
 			clear(status)
 			return err
 		}

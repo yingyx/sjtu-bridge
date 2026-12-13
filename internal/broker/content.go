@@ -69,6 +69,7 @@ func (b *Broker) registerContent(mux *http.ServeMux) {
 							return err
 						}
 						published = true
+						w.(*ipcAudit).covered = true
 						w.Header().Set("Content-Type", "application/json")
 						w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
 						n, e := w.Write(raw)
@@ -86,6 +87,7 @@ func (b *Broker) registerContent(mux *http.ServeMux) {
 							return err
 						}
 						published = true
+						w.(*ipcAudit).covered = true
 						w.Header().Set("Content-Type", "application/octet-stream")
 						w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
 						w.Header().Set("X-SJTU-Content-Version", d.Version)

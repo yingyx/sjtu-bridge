@@ -30,6 +30,17 @@ func OwnerCall(ctx context.Context, q AdminRequest, out any) error {
 	}
 	tr := &http.Transport{Proxy: nil, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return local.Dial(ctx, endpoint) }, MaxResponseHeaderBytes: 8192}
 	defer tr.CloseIdleConnections()
+	client := &http.Client{Transport: tr, Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if q.Action == "status" {
+		ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+		defer cancel()
+		return readStatus(q, out, func(q AdminRequest, page *statusPage) error {
+			return ownerRequest(ctx, client, token, q, page)
+		})
+	}
+	return ownerRequest(ctx, client, token, q, out)
+}
+func ownerRequest(ctx context.Context, client *http.Client, token string, q AdminRequest, out any) error {
 	b, e := json.Marshal(q)
 	defer clear(b)
 	if e != nil || len(b) > contracts.MaxJSONBytes {
@@ -41,7 +52,7 @@ func OwnerCall(ctx context.Context, q AdminRequest, out any) error {
 	}
 	r.Header.Set("Authorization", "Bearer "+token)
 	r.Header.Set("Content-Type", "application/json")
-	res, e := (&http.Client{Transport: tr, Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Do(r)
+	res, e := client.Do(r)
 	if e != nil {
 		return contracts.Fail("BROKER_UNAVAILABLE", "Local Broker unavailable; run sjtu broker run")
 	}

@@ -33,6 +33,7 @@ type setupCredential struct {
 }
 
 type permissionSummary struct {
+	Status       string    `json:"status"`
 	ID           string    `json:"grant_id"`
 	ClientID     string    `json:"client_id"`
 	Capability   string    `json:"capability"`
@@ -93,7 +94,7 @@ func permissionsListCommand(out, diag io.Writer, input io.Reader, jsonOutput, ve
 			return err
 		}
 		var status setupStatus
-		if err := broker.OwnerCall(cmd.Context(), broker.AdminRequest{Action: "status"}, &status); err != nil {
+		if err := broker.OwnerCall(cmd.Context(), broker.AdminRequest{Action: "status", StatusView: "grants", ClientID: appID}, &status); err != nil {
 			return err
 		}
 		return writeResult(out, diag, permissionsFor(status, appID), *jsonOutput, *verbose)
@@ -134,9 +135,16 @@ type appSetupResult struct {
 	Steps    []setupStep `json:"steps"`
 }
 
+type setupCourse struct {
+	Ref   string `json:"course_ref"`
+	Title string `json:"title"`
+}
+
 type setupPrompt struct {
-	reader *bufio.Scanner
-	diag   io.Writer
+	// One interactive preview only. Grant execution revalidates membership.
+	courses map[string][]setupCourse
+	reader  *bufio.Scanner
+	diag    io.Writer
 }
 
 func (p setupPrompt) line(message string) (string, error) {
@@ -219,7 +227,7 @@ func runAppSetup(ctx context.Context, appID, path string, days int, input io.Rea
 		return nil, contracts.Fail("INVALID_ARGUMENT", "Use a valid app name and lifetime of 1-30 days")
 	}
 	var status setupStatus
-	if err := deps.call(ctx, broker.AdminRequest{Action: "status"}, &status); err != nil {
+	if err := deps.call(ctx, broker.AdminRequest{Action: "status", ClientID: appID}, &status); err != nil {
 		return nil, err
 	}
 	now, exists := time.Now(), false
@@ -227,11 +235,11 @@ func runAppSetup(ctx context.Context, appID, path string, days int, input io.Rea
 		if app.ID == appID {
 			exists = true
 			if !app.Active || !now.Before(app.Expires) {
-				return nil, contracts.Fail("CLIENT_UNAUTHORIZED", "Existing app is inactive or expired; rotate its connection before setup")
+				return nil, &cliError{Code: "CLIENT_UNAUTHORIZED", Message: "应用已撤销或到期。", Hint: "如需重新启用，请先运行 sjtu apps rotate " + appID + " --output 新连接文件绝对路径，再运行 sjtu apps setup " + appID + " 逐项授权。旧授权不会自动恢复。"}
 			}
 		}
 	}
-	p := setupPrompt{bufio.NewScanner(input), diag}
+	p := setupPrompt{reader: bufio.NewScanner(input), diag: diag, courses: make(map[string][]setupCourse)}
 	p.reader.Buffer(make([]byte, 1024), 8192)
 	fmt.Fprintln(diag, "应用配置：输入 q 可随时取消选择；确认前不会修改应用或授权。")
 	if exists && path != "" {
@@ -256,7 +264,7 @@ func runAppSetup(ctx context.Context, appID, path string, days int, input io.Rea
 	current := permissionsFor(status, appID)
 	active, labels := []permissionSummary{}, []string{}
 	for _, grant := range current {
-		if grant.Active {
+		if grant.Active && now.Before(grant.Expires) && (grant.Status == "" || grant.Status == "active") {
 			active = append(active, grant)
 			labels = append(labels, fmt.Sprintf("%s · %s · %s · %s · limit=%d · expires=%s", grant.Capability, grant.AccountRef, grant.View, grant.ID, grant.Limit, grant.Expires.Format(time.RFC3339)))
 		}
@@ -366,32 +374,36 @@ func runAppSetup(ctx context.Context, appID, path string, days int, input io.Rea
 
 func setupGrant(ctx context.Context, p setupPrompt, call func(context.Context, broker.AdminRequest, any) error, credential setupCredential, capability contracts.Capability) (broker.AdminRequest, error) {
 	q := broker.AdminRequest{CredentialID: credential.ID, AccountRef: credential.AccountRef, Capability: capability.ID}
+	// Only decode the authorization fields. Business parameters can have
+	// unrelated numeric/boolean enums or constants.
 	var schema struct {
-		Properties map[string]struct {
-			Enum        []string `json:"enum"`
-			Const       string   `json:"const"`
-			Maximum     int      `json:"maximum"`
-			Description string   `json:"description"`
-			Pattern     string   `json:"pattern"`
+		Properties struct {
+			View struct {
+				Enum []string `json:"enum"`
+			} `json:"view"`
+			Limit struct {
+				Maximum int `json:"maximum"`
+				Const   int `json:"const"`
+			} `json:"limit"`
+			Resource struct {
+				Enum        []string `json:"enum"`
+				Const       string   `json:"const"`
+				Description string   `json:"description"`
+				Pattern     string   `json:"pattern"`
+			} `json:"resource_ref"`
 		} `json:"properties"`
 	}
-	if json.Unmarshal(capability.InputSchema, &schema) != nil || len(schema.Properties["view"].Enum) == 0 || schema.Properties["limit"].Maximum < 1 {
+	if json.Unmarshal(capability.InputSchema, &schema) != nil || len(schema.Properties.View.Enum) == 0 || max(schema.Properties.Limit.Maximum, schema.Properties.Limit.Const) < 1 {
 		return q, contracts.Fail("INTERNAL_ERROR", "Capability setup schema is unavailable")
-	}
-	for key, value := range schema.Properties {
-		if value.Const != "" {
-			value.Enum = []string{value.Const}
-			schema.Properties[key] = value
-		}
 	}
 	fmt.Fprintln(p.diag, "配置："+capability.Title+" · "+capability.ID)
 	if credential.Provider == "canvas" {
-		var courses []struct {
-			Ref   string `json:"course_ref"`
-			Title string `json:"title"`
-		}
-		if err := call(ctx, broker.AdminRequest{Action: "courses", CredentialID: credential.ID}, &courses); err != nil {
-			return q, err
+		courses, ready := p.courses[credential.ID]
+		if !ready {
+			if err := call(ctx, broker.AdminRequest{Action: "courses", CredentialID: credential.ID}, &courses); err != nil {
+				return q, err
+			}
+			p.courses[credential.ID] = courses
 		}
 		if len(courses) == 0 {
 			return q, contracts.Fail("NOT_FOUND", "No selectable courses were returned")
@@ -408,8 +420,11 @@ func setupGrant(ctx context.Context, p setupPrompt, call func(context.Context, b
 			q.Courses = append(q.Courses, courses[i].Ref)
 		}
 	} else {
-		resource := schema.Properties["resource_ref"]
+		resource := schema.Properties.Resource
 		refs := resource.Enum
+		if resource.Const != "" {
+			refs = []string{resource.Const}
+		}
 		if credential.Provider == "electric" || credential.Provider == "shuiyuan" {
 			var resources struct {
 				AccountRef string   `json:"account_ref"`
@@ -442,7 +457,7 @@ func setupGrant(ctx context.Context, p setupPrompt, call func(context.Context, b
 			}
 		}
 	}
-	views := schema.Properties["view"].Enum
+	views := schema.Properties.View.Enum
 	q.View = views[0]
 	if len(views) > 1 {
 		selected, err := p.choose("选择固定字段视图：", views, false, false)
@@ -453,16 +468,24 @@ func setupGrant(ctx context.Context, p setupPrompt, call func(context.Context, b
 	} else {
 		fmt.Fprintln(p.diag, "固定视图："+q.View)
 	}
-	maximum := schema.Properties["limit"].Maximum
-	q.Limit = min(20, maximum)
-	v, err := p.line(fmt.Sprintf("每次调用条数上限 1-%d（留空 %d）：", maximum, q.Limit))
-	if err != nil {
-		return q, err
+	maximum := schema.Properties.Limit.Maximum
+	if fixed := schema.Properties.Limit.Const; fixed > 0 {
+		q.Limit, maximum = fixed, fixed
+		fmt.Fprintf(p.diag, "固定每次调用 %d 条。\n", fixed)
+	} else {
+		q.Limit = min(20, maximum)
+		v, err := p.line(fmt.Sprintf("每次调用条数上限 1-%d（留空 %d）：", maximum, q.Limit))
+		if err != nil {
+			return q, err
+		}
+		if v != "" {
+			q.Limit, err = strconv.Atoi(v)
+			if err != nil {
+				return q, contracts.Fail("INVALID_ARGUMENT", "Expected an integer per-call limit")
+			}
+		}
 	}
-	if v != "" {
-		q.Limit, err = strconv.Atoi(v)
-	}
-	valid := err == nil && q.Limit >= 1 && q.Limit <= maximum
+	valid := q.Limit >= 1 && q.Limit <= maximum
 	if q.Capability == contracts.AssignmentsCapability {
 		valid = valid && len(q.Courses) > 0 && len(q.Courses) <= 100
 		for _, ref := range q.Courses {

@@ -14,6 +14,9 @@ import (
 )
 
 type AdminRequest struct {
+	StatusView         string   `json:"status_view,omitempty"`
+	StatusOffset       int      `json:"status_offset,omitempty"`
+	StatusRevision     uint64   `json:"status_revision,omitempty"`
 	Capability         string   `json:"capability,omitempty"`
 	Resources          []string `json:"resource_refs,omitempty"`
 	Action             string   `json:"action"`
@@ -42,6 +45,11 @@ type sourceVerification struct {
 	source  storage.Credential
 }
 
+type courseSelection struct {
+	credential storage.Credential
+	courses    []domain.CanvasCourse
+}
+
 type resourceVerification struct {
 	account, resource string
 	source            storage.Credential
@@ -61,20 +69,18 @@ func (b *Broker) changed(action string, q AdminRequest, err error) error {
 		return err
 	}
 	s := b.Store.Snapshot()
-	g := s.Grants[q.GrantID]
-	if g.ID == "" {
-		g, _ = s.GrantFor(q.ClientID, q.Capability)
-	}
-	clientID := q.ClientID
-	if g.ID != "" {
-		clientID = g.ClientID
-	}
-	account := g.AccountRef
-	if c, ok := s.Credentials[q.CredentialID]; ok {
-		account = c.AccountRef
-	}
-	if action == "credential_import" {
-		account = q.ExpectedAccount
+	var g storage.Grant
+	var clientID, account string
+	// Ignore incidental owner request fields. Only the affected object in
+	// the committed state may identify a change in the audit log.
+	switch action {
+	case "grant", "grant_revoke":
+		g = s.Grants[q.GrantID]
+		clientID, account = g.ClientID, g.AccountRef
+	case "app_create", "app_rotate", "app_revoke":
+		clientID = s.Apps[q.ClientID].ID
+	case "credential_import", "credential_remove":
+		account = s.Credentials[q.CredentialID].AccountRef
 	}
 	if e := b.Engine.Audit.Write(storage.AuditEvent{ClientID: s.Apps[clientID].ID, GrantID: g.ID, GrantGeneration: g.Generation, AccountRef: account, Capability: g.Capability, View: g.View, Decision: action, Code: "OK", Revision: s.Revision}); e != nil {
 		return contracts.Fail("AUDIT_UNAVAILABLE", "State committed; audit unavailable")
@@ -91,13 +97,8 @@ func (b *Broker) manage(ctx context.Context, q AdminRequest) (any, error) {
 	}
 	s := b.Store.Snapshot()
 	switch q.Action {
-	case "status":
-		// Token hashes are not an owner response, even though they are non-secret.
-		apps := []map[string]any{}
-		for _, a := range s.Apps {
-			apps = append(apps, map[string]any{"id": a.ID, "active": a.Active, "expires": a.Expires, "generation": a.Generation})
-		}
-		return map[string]any{"revision": s.Revision, "apps": apps, "credentials": s.Credentials, "grants": s.Grants, "jaccount": "portal_specific_identity_required"}, nil
+	case "status_page":
+		return buildStatusPage(s, q, time.Now())
 	case "resources":
 		c := s.Credentials[q.CredentialID]
 		if c.Provider == "shuiyuan" && len(q.Secret) == 0 {
@@ -282,6 +283,7 @@ func (b *Broker) manage(ctx context.Context, q AdminRequest) (any, error) {
 				b.Store.Erase(old.ID)
 			}
 		}
+		q.CredentialID = c.ID
 		if e = b.changed("credential_import", q, e); e != nil {
 			return nil, e
 		}
@@ -293,7 +295,7 @@ func (b *Broker) manage(ctx context.Context, q AdminRequest) (any, error) {
 		}
 		var courses []domain.CanvasCourse
 		e := b.Engine.Do(ctx, func(ctx context.Context) error {
-			v, e := b.Store.Secret(c)
+			v, e := b.Store.CheckedCredentialSecret(c)
 			if e != nil {
 				return e
 			}
@@ -301,7 +303,7 @@ func (b *Broker) manage(ctx context.Context, q AdminRequest) (any, error) {
 			courses, e = b.Engine.Provider.Courses(ctx, v, c.AccountRef)
 			return e
 		})
-		return courses, e
+		return courseSelection{credential: c, courses: courses}, e
 	case "app_create", "app_rotate":
 		b.adminMu.Lock()
 		defer b.adminMu.Unlock()
@@ -369,7 +371,7 @@ func (b *Broker) manage(ctx context.Context, q AdminRequest) (any, error) {
 			return nil, e
 		}
 		allowed := map[string]bool{}
-		for _, r := range v.([]domain.CanvasCourse) {
+		for _, r := range v.(courseSelection).courses {
 			allowed[r.Ref] = true
 		}
 		seen := map[string]bool{}

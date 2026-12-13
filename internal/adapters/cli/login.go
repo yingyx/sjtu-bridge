@@ -154,7 +154,7 @@ func campusLoginCommand(out, diag io.Writer, input io.Reader, jsonOutput, verbos
 		}
 		// Fail before asking the user to scan if the local Broker is unavailable.
 		var status json.RawMessage
-		if e := broker.OwnerCall(cmd.Context(), broker.AdminRequest{Action: "status"}, &status); e != nil {
+		if e := broker.OwnerCall(cmd.Context(), broker.AdminRequest{Action: "status", StatusView: "credentials"}, &status); e != nil {
 			return e
 		}
 		if sourceCredential != "" {

@@ -13,6 +13,7 @@ import (
 )
 
 type AuditEvent struct {
+	Operation       string    `json:"operation,omitempty"`
 	Time            time.Time `json:"time"`
 	IntentHash      string    `json:"intent_hash,omitempty"`
 	RequestID       string    `json:"request_id,omitempty"`

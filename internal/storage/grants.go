@@ -3,7 +3,42 @@ package storage
 import (
 	"sort"
 	"sync"
+
+	"github.com/yingyx/sjtu-bridge/contracts"
 )
+
+// ApplicationID authenticates an application without expanding every grant.
+// It authorizes neither business data nor publication.
+func (s *Store) ApplicationID(token string) (string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	a, err := s.authenticate(token)
+	return a.ID, err
+}
+
+// PublishApplication fences connected public results against app revocation.
+// A grant change must not stall an unrelated public result.
+func (s *Store) PublishApplication(token string, send func() error) error {
+	s.mu.RLock()
+	a, err := s.authenticate(token)
+	fence := s.fences["app:"+a.ID]
+	s.mu.RUnlock()
+	if err != nil {
+		return err
+	}
+	if fence == nil {
+		return contracts.Fail("CLIENT_UNAUTHORIZED", "Application is unavailable")
+	}
+	fence.RLock()
+	defer fence.RUnlock()
+	s.mu.RLock()
+	current, err := s.authenticate(token)
+	s.mu.RUnlock()
+	if err != nil || current.ID != a.ID || current.Generation != a.Generation {
+		return contracts.Fail("CLIENT_UNAUTHORIZED", "Application changed before publication")
+	}
+	return send()
+}
 
 const MaxAppGrants = 128
 const MaxGrants = 1024

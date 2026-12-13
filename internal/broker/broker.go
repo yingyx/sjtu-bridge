@@ -38,6 +38,7 @@ import (
 	"github.com/yingyx/sjtu-bridge/internal/providers/teaching"
 	"github.com/yingyx/sjtu-bridge/internal/providers/transcribe"
 	"github.com/yingyx/sjtu-bridge/internal/storage"
+	"github.com/yingyx/sjtu-bridge/internal/strictjson"
 	"github.com/yingyx/sjtu-bridge/internal/transport"
 )
 
@@ -220,12 +221,23 @@ func (b *Broker) Handler() http.Handler {
 			writeError(w, e)
 			return
 		}
+		a := w.(*ipcAudit)
+		if _, known := contracts.PersonalMetadata(inv.Capability); known {
+			a.event.Operation = "invoke.private"
+			a.event.Capability = inv.Capability
+		} else {
+			a.event.Operation = "invoke.public"
+		}
 		published := false
 		e := b.invoke(r.Context(), bearer(r), inv, func(buf []byte) error {
 			published = true
+			a.covered = a.event.Operation == "invoke.private"
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Content-Length", itoa(len(buf)))
-			_, e := w.Write(buf)
+			n, e := w.Write(buf)
+			if e == nil && n != len(buf) {
+				return io.ErrShortWrite
+			}
 			return e
 		})
 		if e != nil && !published {
@@ -248,9 +260,26 @@ func (b *Broker) Handler() http.Handler {
 			return
 		}
 		defer clear(q.Secret)
+		a := w.(*ipcAudit)
+		a.ownerAction(q.Action)
 		v, e := b.Manage(r.Context(), q)
 		if e != nil {
 			writeError(w, e)
+			return
+		}
+		switch q.Action {
+		case "import", "app_create", "app_rotate", "app_revoke", "grant", "grant_revoke", "credential_remove":
+			// b.changed already recorded the authoritative state revision.
+			a.covered = true
+		}
+		if courses, ok := v.(courseSelection); ok {
+			e = b.Store.PublishCredential(courses.credential, func() error {
+				writeJSON(w, courses.courses)
+				return nil
+			})
+			if e != nil {
+				writeError(w, e)
+			}
 			return
 		}
 		if verified, ok := v.(sourceVerification); ok {
@@ -282,13 +311,15 @@ func (b *Broker) Handler() http.Handler {
 		}
 		writeJSON(w, v)
 	})
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return http.HandlerFunc(func(raw http.ResponseWriter, r *http.Request) {
+		w := b.auditIPC(raw, r)
+		defer b.finishIPC(w, time.Now())
 		w.Header().Set("Cache-Control", "no-store")
 		if b.publicErr != nil {
 			writeError(w, b.publicErr)
 			return
 		}
-		if r.URL.RawQuery != "" || r.URL.Host != "" || r.Host != "bridge.local" {
+		if w.event.Operation == "ipc" || r.URL.RawQuery != "" || r.URL.Host != "" || r.Host != "bridge.local" || r.URL.RawPath != "" {
 			writeError(w, contracts.Fail("PERMISSION_DENIED", "Invalid local request"))
 			return
 		}
@@ -309,8 +340,8 @@ func (b *Broker) discover(token string, send func([]contracts.Capability) error)
 
 func (b *Broker) invoke(ctx context.Context, token string, inv contracts.Invocation, send func([]byte) error) error {
 	// An explicit connection always requires a valid application, including for
-	// public queries. Discovery's callback does no work while holding its fences.
-	if err := b.Engine.Discover(token, func([]contracts.Capability) error { return nil }); err != nil {
+	// public queries. Do not build a full capability catalog for authentication.
+	if _, err := b.Store.ApplicationID(token); err != nil {
 		return err
 	}
 	_, canvasRead := contracts.CanvasRules(inv.Capability)
@@ -321,7 +352,7 @@ func (b *Broker) invoke(ctx context.Context, token string, inv contracts.Invocat
 		return b.publicErr
 	}
 	return b.Engine.Do(ctx, func(ctx context.Context) error {
-		if err := b.Engine.Discover(token, func([]contracts.Capability) error { return nil }); err != nil {
+		if _, err := b.Store.ApplicationID(token); err != nil {
 			return err
 		}
 		// All upstream I/O runs outside the Store locks and revocation fences.
@@ -333,7 +364,7 @@ func (b *Broker) invoke(ctx context.Context, token string, inv contracts.Invocat
 		if err != nil || len(buf) > contracts.MaxJSONBytes {
 			return contracts.Fail("RESPONSE_TOO_LARGE", "Response exceeds 256 KiB")
 		}
-		return b.Engine.Discover(token, func([]contracts.Capability) error {
+		return b.Store.PublishApplication(token, func() error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
@@ -353,6 +384,10 @@ func decode(r *http.Request, v any) error {
 	defer clear(b)
 	if e != nil || len(b) > contracts.MaxJSONBytes {
 		return contracts.Fail("RESPONSE_TOO_LARGE", "Input exceeds 256 KiB")
+	}
+	var fields map[string]json.RawMessage
+	if strictjson.Decode(b, &fields) != nil || fields == nil {
+		return contracts.Fail("INVALID_ARGUMENT", "Expected one unambiguous JSON object")
 	}
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
@@ -374,7 +409,12 @@ func writeJSONBounded(w http.ResponseWriter, v any, limit int) {
 	w.Write(buf)
 }
 func writeError(w http.ResponseWriter, e error) {
-	safe := engine.Safe(e)
+	safe := engine.Safe(e).(*contracts.Error)
+	if a, ok := w.(*ipcAudit); ok {
+		a.event.Code, a.event.Decision = safe.Code, "deny"
+		// Private failures have already passed through privateRequest.finish.
+		a.covered = safe.RequestID != "" && (a.event.Operation == "invoke.private" || a.event.Operation == "content.read" || a.event.Operation == "content.describe")
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusBadRequest)
 	json.NewEncoder(w).Encode(map[string]any{"error": safe})

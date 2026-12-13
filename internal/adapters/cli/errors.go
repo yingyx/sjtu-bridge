@@ -150,6 +150,8 @@ func presentError(cmd *cobra.Command, err error) *cliError {
 			e.Hint = "目标已存在；本能力禁止覆盖，请核对路径。"
 		case "CONTENT_UNAVAILABLE", "CONTENT_CHANGED":
 			e.Hint = "使用同一应用连接，向原业务能力重新取得内容引用。"
+		case "STATUS_CHANGED":
+			e.Hint = "读取期间授权状态发生变化，请重新查询。未返回部分结果。"
 		case "RESPONSE_INCOMPLETE":
 			e.Hint = "此次未取得完整结果；核对来源和连接后重新请求，不将部分数据当作完整结果。"
 		case "OUTPUT_UNAVAILABLE":
