@@ -38,6 +38,9 @@ func Catalog(public []contracts.Capability) []contracts.Capability {
 		if len(c.InputSchema) == 0 {
 			continue
 		}
+		if contracts.DeliversContent(id) {
+			c.OutputSchema = contracts.ContentOutputSchema()
+		}
 		c.Authorized = false
 		result = append(result, c)
 	}

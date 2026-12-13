@@ -2,12 +2,39 @@ package engine
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"time"
 
 	"github.com/yingyx/sjtu-bridge/contracts"
 	"github.com/yingyx/sjtu-bridge/internal/local"
 	"github.com/yingyx/sjtu-bridge/internal/storage"
 )
+
+// Tags are domain-separated and scoped to a single Broker lifetime. They
+// cannot be used as credentials or checked by guessing low-entropy inputs
+// against a public digest.
+func (p *Personal) bindingTag(domain string, data []byte) string {
+	mac := hmac.New(sha256.New, p.bindingKey[:])
+	mac.Write([]byte(domain + "\x00"))
+	mac.Write(data)
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// fetchWrite shares admission, lease revalidation, cancellation and mandatory
+// pre-write intent auditing. Only a one-way commitment is persisted; business
+// objects and content never enter the audit. Providers never retry mutations.
+func (r *privateRequest) fetchWrite(ctx context.Context, token string, commitment []byte, fn func(context.Context, []byte) error) error {
+	r.event.IntentHash = r.p.bindingTag("intent:"+r.id, commitment)
+	return r.fetch(ctx, token, func(ctx context.Context, secret []byte) error {
+		r.event.Decision, r.event.Code = "intent", "WRITE_INTENT"
+		if e := r.p.Audit.Write(r.event); e != nil {
+			return contracts.Fail("AUDIT_UNAVAILABLE", "Write withheld because intent audit is unavailable")
+		}
+		return fn(ctx, secret)
+	})
+}
 
 // cursorKey binds both business query shape and exact authority. Keeping the
 // capability in ReadScope prevents continuation reuse between provider paths.

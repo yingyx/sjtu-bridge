@@ -51,7 +51,7 @@ func addCanvasCommands(root *cobra.Command, connection *string, input io.Reader,
 			flags = append(flags, "course")
 			command.Example += " --course COURSE"
 		}
-		if r.List {
+		if r.Paginated() {
 			command.Flags().StringVar(&q.Cursor, "cursor", "", "")
 			flags = append(flags, "cursor")
 		}

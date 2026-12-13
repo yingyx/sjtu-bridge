@@ -17,7 +17,7 @@ import (
 
 func contentFixture(t *testing.T, size int) (*Client, contracts.ContentDescriptor, *int) {
 	t.Helper()
-	d := contracts.ContentDescriptor{Ref: strings.Repeat("a", 64), Name: "合成.txt", MIMEType: "text/plain", Size: int64(size), Version: "v1", ExpiresAt: time.Now().Add(time.Minute), ChunkSize: contracts.ContentChunkSize}
+	d := contracts.ContentDescriptor{Ref: strings.Repeat("a", 64), ResumeID: strings.Repeat("d", 64), Name: "合成.txt", MIMEType: "text/plain", Size: int64(size), Version: "v1", ExpiresAt: time.Now().Add(time.Minute), ChunkSize: contracts.ContentChunkSize}
 	reads := new(int)
 	c := &Client{token: "test", http: &http.Client{Transport: responseTransport(func(r *http.Request) (*http.Response, error) {
 		var body []byte

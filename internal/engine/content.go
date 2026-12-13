@@ -56,6 +56,12 @@ func (s *ContentStore) Close() {
 func (s *ContentStore) Issue(ctx context.Context, token string, scope contracts.ReadScope, source domain.Content, object string) (descriptor contracts.ContentDescriptor, err error) {
 	ctx, request := s.p.startRequest(ctx, scope.Capability)
 	defer request.finish(&err)
+	return s.issue(ctx, request, token, scope, source, object, nil)
+}
+
+// issue uses the business request's own lease and publication fence. A
+// failed send releases its slot without holding the table lock over I/O.
+func (s *ContentStore) issue(ctx context.Context, request *privateRequest, token string, scope contracts.ReadScope, source domain.Content, object string, send func([]byte) error) (descriptor contracts.ContentDescriptor, err error) {
 	metadata, known := contracts.PersonalMetadata(scope.Capability)
 	if !known || !policy.PersonalAllowed(metadata) || source == nil || len(object) == 0 || len(object) > 1024 || !utf8.ValidString(object) {
 		return descriptor, contracts.Fail("PERMISSION_DENIED", "Content capability or object is unavailable")
@@ -73,20 +79,41 @@ func (s *ContentStore) Issue(ctx context.Context, token string, scope contracts.
 	}); err != nil {
 		return descriptor, err
 	}
-	descriptor = contracts.ContentDescriptor{Ref: local.Random(), Name: objectInfo.Name, MIMEType: objectInfo.MIMEType, Size: objectInfo.Size, Version: objectInfo.Version, ExpiresAt: s.now().Add(ContentLifetime), ChunkSize: contracts.ContentChunkSize}
+	// A refreshed handle may continue a partial copy only for the same
+	// application, lease, object and immutable source version. No URL, file
+	// path, or reusable credential is exposed in this opaque identifier.
+	binding, err := json.Marshal([]any{request.key, object, objectInfo.Name, objectInfo.MIMEType, objectInfo.Size, objectInfo.Version})
+	if err != nil {
+		return descriptor, contracts.Fail("UPSTREAM_CHANGED", "Invalid content identity")
+	}
+	defer clear(binding)
+	descriptor = contracts.ContentDescriptor{ResumeID: s.p.bindingTag("content", binding), Ref: local.Random(), Name: objectInfo.Name, MIMEType: objectInfo.MIMEType, Size: objectInfo.Size, Version: objectInfo.Version, ExpiresAt: s.now().Add(ContentLifetime), ChunkSize: contracts.ContentChunkSize}
 	if !descriptor.Valid() {
 		return contracts.ContentDescriptor{}, contracts.Fail("UPSTREAM_CHANGED", "Invalid content metadata")
 	}
 	entry := &contentEntry{descriptor: descriptor, scope: scope, lease: lease, source: source, object: object}
 	raw, _ := json.Marshal(descriptor)
-	err = request.publish(ctx, token, raw, func([]byte) error {
+	err = request.publish(ctx, token, raw, func(data []byte) error {
 		s.mu.Lock()
-		defer s.mu.Unlock()
 		s.pruneLocked()
 		if len(s.entries) >= MaxContentHandles {
+			s.mu.Unlock()
 			return contracts.Fail("RATE_LIMITED", "Content reference capacity exhausted")
 		}
+		if !s.now().Before(descriptor.ExpiresAt) {
+			s.mu.Unlock()
+			return contracts.Fail("CONTENT_UNAVAILABLE", "Content reference expired before publication")
+		}
 		s.entries[descriptor.Ref] = entry
+		s.mu.Unlock()
+		if send != nil {
+			if err := send(data); err != nil {
+				s.mu.Lock()
+				delete(s.entries, descriptor.Ref)
+				s.mu.Unlock()
+				return err
+			}
+		}
 		return nil
 	})
 	if err != nil {
@@ -110,7 +137,7 @@ func sameContentLease(a, b storage.Lease) bool {
 
 func (s *ContentStore) resolve(token, ref string) (*contentEntry, storage.Lease, error) {
 	// Authenticate before looking at the handle table, including unknown refs.
-	if err := s.p.Store.Discover(token, func([]storage.Lease) error { return nil }); err != nil {
+	if _, err := s.p.Store.ApplicationID(token); err != nil {
 		return nil, storage.Lease{}, err
 	}
 	s.mu.Lock()

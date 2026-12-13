@@ -43,22 +43,10 @@ func (p *Personal) invokeCanvasContent(ctx context.Context, token string, inv co
 		return contracts.Fail("PERMISSION_DENIED", "Canvas file content provider is unavailable")
 	}
 	scope := contracts.ReadScope{Capability: inv.Capability, AccountRef: q.AccountRef, ResourceRef: q.CourseRef, View: q.View, Limit: q.Limit}
-	lease, e := p.Store.ResolveRead(token, scope)
-	if e != nil {
-		return e
-	}
-	request.bind(lease, scope, "canvas:file-content")
 	object, _ := json.Marshal(map[string]string{"file_id": q.ItemID, "assignment_id": q.AssignmentID})
 	if inv.Capability == contracts.CanvasRecordingContent {
 		object, _ = json.Marshal(map[string]any{"recording_id": recording.ItemID, "media_kind": recording.MediaKind, "index": recording.Index})
 	}
-	descriptor, e := p.Content.Issue(ctx, token, scope, provider, string(object))
-	if e != nil {
-		return e
-	}
-	raw, e := json.Marshal(descriptor)
-	if e != nil {
-		return contracts.Fail("UPSTREAM_CHANGED", "Invalid Canvas content descriptor")
-	}
-	return request.publish(ctx, token, raw, send)
+	_, e = p.Content.issue(ctx, request, token, scope, provider, string(object), send)
+	return e
 }

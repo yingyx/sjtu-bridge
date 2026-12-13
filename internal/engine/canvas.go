@@ -82,7 +82,7 @@ func (p *Personal) invokeCanvas(ctx context.Context, token string, inv contracts
 	if err != nil {
 		return err
 	}
-	if len(page.Rows) > q.Limit || len(page.Next) > 8192 || (!r.List && (len(page.Rows) != 1 || page.Next != "")) {
+	if len(page.Rows) > q.Limit || len(page.Next) > 8192 || (!r.List && len(page.Rows) != 1) || (!r.Paginated() && page.Next != "") {
 		return contracts.Fail("UPSTREAM_CHANGED", "Invalid Canvas result size")
 	}
 	result := contracts.CanvasResponse{SchemaVersion: "1", RequestID: request.id, Meta: contracts.PageMeta{Provider: "canvas", Coverage: "complete", FetchedAt: time.Now().UTC()}}
@@ -95,6 +95,9 @@ func (p *Personal) invokeCanvas(ctx context.Context, token string, inv contracts
 	for _, row := range page.Rows {
 		if !allowed[row.CourseRef] || (!r.Directory && row.CourseRef != q.CourseRef) || seen[row.Ref] || !validCanvasRecordRef(r, row) || row.Title == "" || len(row.Title) > 2048 || !contracts.ValidCanvasNavigation(row.URL, row.CourseRef) {
 			return contracts.Fail("UPSTREAM_CHANGED", "Canvas row is outside its fixed course view")
+		}
+		if r.RecordingText() && row.Ref != "canvas:recording:"+q.ItemID {
+			return contracts.Fail("UPSTREAM_CHANGED", "Recording text is outside the requested lecture")
 		}
 		seen[row.Ref] = true
 		// Reconstruct the trusted field view before schema validation. Provider
@@ -130,7 +133,7 @@ func (p *Personal) invokeCanvas(ctx context.Context, token string, inv contracts
 	if e = request.stageCursor(page.Next, &result.Meta); e != nil {
 		return e
 	}
-	if result.Meta.HasMore {
+	if result.Meta.HasMore || (r.RecordingText() && q.Cursor != "") {
 		result.Meta.Coverage = "page"
 	}
 	raw, e := json.Marshal(result)

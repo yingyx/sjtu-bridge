@@ -2,9 +2,7 @@ package engine
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -63,14 +61,10 @@ func (p *Personal) invokePanWrite(ctx context.Context, token string, inv contrac
 	mutation := contracts.PanMutation{Action: action, Path: q.Path, DataBase64: q.DataBase64}
 	// Only a one-way commitment enters the audit. No path, file bytes, encoded
 	// content or upstream upload ticket is logged or persisted.
-	commitment := sha256.Sum256(append([]byte(action+"\x00"+q.Path+"\x00"), []byte(q.DataBase64)...))
-	request.event.IntentHash = hex.EncodeToString(commitment[:])
+	commitment := append([]byte(action+"\x00"+q.Path+"\x00"), []byte(q.DataBase64)...)
+	defer clear(commitment)
 	var result contracts.PanMutationResult
-	e = request.fetch(ctx, token, func(ctx context.Context, secret []byte) error {
-		request.event.Decision, request.event.Code = "intent", "WRITE_INTENT"
-		if e := p.Audit.Write(request.event); e != nil {
-			return contracts.Fail("AUDIT_UNAVAILABLE", "Write withheld because intent audit is unavailable")
-		}
+	e = request.fetchWrite(ctx, token, commitment, func(ctx context.Context, secret []byte) error {
 		var e error
 		result, e = source.Mutate(ctx, secret, lease.Grant.AccountRef, mutation)
 		return e

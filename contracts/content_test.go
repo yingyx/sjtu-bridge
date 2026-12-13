@@ -7,12 +7,13 @@ import (
 )
 
 func TestContentContractValidation(t *testing.T) {
-	d := ContentDescriptor{Ref: strings.Repeat("a", 64), Name: "synthetic.bin", MIMEType: "application/octet-stream", Version: "v1", Size: 0, ExpiresAt: time.Now().Add(time.Minute), ChunkSize: ContentChunkSize}
+	d := ContentDescriptor{Ref: strings.Repeat("a", 64), ResumeID: strings.Repeat("d", 64), Name: "synthetic.bin", MIMEType: "application/octet-stream", Version: "v1", Size: 0, ExpiresAt: time.Now().Add(time.Minute), ChunkSize: ContentChunkSize}
 	if !d.Valid() || !(ContentRequest{Ref: d.Ref}).Valid() || !(ContentReadRequest{Ref: d.Ref, Version: d.Version, Offset: 0, Length: 1}).Valid() {
 		t.Fatal("valid descriptor, empty content or range rejected")
 	}
 	for _, mutate := range []func(*ContentDescriptor){
 		func(d *ContentDescriptor) { d.Ref = strings.Repeat("A", 64) },
+		func(d *ContentDescriptor) { d.ResumeID = "" },
 		func(d *ContentDescriptor) { d.Name = "../file" },
 		func(d *ContentDescriptor) { d.Name = `C:\file` },
 		func(d *ContentDescriptor) { d.Name = "file\nname" },

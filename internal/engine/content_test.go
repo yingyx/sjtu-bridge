@@ -27,7 +27,7 @@ type syntheticContent struct {
 }
 
 func (s *syntheticContent) DescribeContent(_ context.Context, secret []byte, scope contracts.ReadScope, object string) (domain.ContentObject, error) {
-	if len(secret) == 0 || scope.ResourceRef != "canvas:course:1" || object != "synthetic-object" {
+	if len(secret) == 0 || scope.ResourceRef != "canvas:course:1" || (object != "synthetic-object" && object != "other-object") {
 		return domain.ContentObject{}, errors.New("invalid synthetic authority")
 	}
 	size := int64(len(s.body))
@@ -67,6 +67,65 @@ func contentRead(s *ContentStore, token string, q contracts.ContentReadRequest) 
 	var raw []byte
 	err := s.Read(context.Background(), token, q, func(_ contracts.ContentDescriptor, b []byte) error { raw = bytes.Clone(b); return nil })
 	return raw, err
+}
+
+func TestContentUnpublishedReferencesDoNotOccupySlots(t *testing.T) {
+	s, p, src, token, d := contentFixture(t, []byte("abc"))
+	p.Content = s
+	ctx, request := p.startRequest(context.Background(), contentScope().Capability)
+	_, err := s.issue(ctx, request, token, contentScope(), src, "synthetic-object", func([]byte) error { return errors.New("interrupted delivery") })
+	request.finish(&err)
+	if err == nil || len(s.entries) != 1 || s.entries[d.Ref] == nil {
+		t.Fatal("unpublished reference retained or previous reference lost")
+	}
+	g := s.entries[d.Ref].lease.Grant
+	p.InvalidateGrant(g.ID, g.Generation-1)
+	if len(s.entries) != 1 {
+		t.Fatal("unaffected reference lost")
+	}
+	p.InvalidateGrant(g.ID, g.Generation)
+	if len(s.entries) != 0 {
+		t.Fatal("invalidated reference retained")
+	}
+}
+
+func TestContentRenewalBindsObjectVersionAndGrant(t *testing.T) {
+	s, p, src, token, d := contentFixture(t, []byte("abc"))
+	issue := func(object string) contracts.ContentDescriptor {
+		v, err := s.Issue(context.Background(), token, contentScope(), src, object)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	s.now = func() time.Time { return d.ExpiresAt.Add(time.Second) }
+	renewed := issue("synthetic-object")
+	if renewed.Ref == d.Ref || renewed.ResumeID != d.ResumeID {
+		t.Fatal("renewal lost binding")
+	}
+	if _, err := contentRead(s, token, contentQuery(d, 0, 3)); err == nil {
+		t.Fatal("expired handle was revived")
+	}
+	if issue("other-object").ResumeID == d.ResumeID {
+		t.Fatal("cross-object resume")
+	}
+	src.version = "v2"
+	if issue("synthetic-object").ResumeID == d.ResumeID {
+		t.Fatal("cross-version resume")
+	}
+	src.version = "v1"
+	err := p.Store.Update(nil, func(state *storage.State) error {
+		g, _ := state.GrantFor("synthetic-app", contracts.AssignmentsCapability)
+		g.Generation++
+		state.Grants[g.ID] = g
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issue("synthetic-object").ResumeID == d.ResumeID {
+		t.Fatal("cross-grant resume")
+	}
 }
 
 func TestContentChunkResumeAndVersionedRetry(t *testing.T) {

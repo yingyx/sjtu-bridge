@@ -25,7 +25,7 @@ func TestCanvasReadCommandFamilyAndRelevantFlags(t *testing.T) {
 		for _, field := range []struct {
 			flag    string
 			present bool
-		}{{"--course ", !r.Directory}, {"--cursor ", r.List}, {"--item-id ", r.Item}, {"--module-id ", r.Module}, {"--start-date ", r.Dates}} {
+		}{{"--course ", !r.Directory}, {"--cursor ", r.Paginated()}, {"--item-id ", r.Item}, {"--module-id ", r.Module}, {"--start-date ", r.Dates}} {
 			if strings.Contains(out.String(), field.flag) != field.present {
 				t.Fatal(id, "mixed filter", field.flag)
 			}

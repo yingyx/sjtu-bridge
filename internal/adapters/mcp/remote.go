@@ -68,6 +68,13 @@ func NewRemote(ctx context.Context, api RemoteAPI) (*sdk.Server, error) {
 				if e := json.Unmarshal(raw, &object); e != nil || object == nil {
 					return remoteFailure(contracts.Fail("BROKER_UNAVAILABLE", "Local Broker returned an invalid response")), nil
 				}
+				if contracts.DeliversContent(c.ID) {
+					var d contracts.ContentDescriptor
+					if json.Unmarshal(raw, &d) != nil || !d.Valid() {
+						return remoteFailure(contracts.Fail("RESPONSE_INCOMPLETE", "Invalid content descriptor")), nil
+					}
+					return contentResult(d), nil
+				}
 				return &sdk.CallToolResult{StructuredContent: object, Content: []sdk.Content{&sdk.TextContent{Text: string(raw)}}}, nil
 			})
 			registered = append(registered, tool.Name)

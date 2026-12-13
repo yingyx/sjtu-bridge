@@ -12,6 +12,15 @@ import (
 // MCP resources are bounded previews. Full transfers use CLI/SDK streaming.
 const maxInlineContent = 128 << 10
 
+func contentResult(d contracts.ContentDescriptor) *sdk.CallToolResult {
+	raw, _ := json.Marshal(d)
+	link := &sdk.ResourceLink{URI: "sjtu-content://" + d.Ref, Name: d.Name, MIMEType: d.MIMEType, Size: &d.Size}
+	if d.Size > maxInlineContent {
+		link.Description = "超过 MCP 的 128 KiB 内联上限，请用同一应用连接通过应用 SDK 或 sjtu content download 下载。"
+	}
+	return &sdk.CallToolResult{StructuredContent: d, Content: []sdk.Content{&sdk.TextContent{Text: string(raw)}, link}}
+}
+
 type contentAPI interface {
 	DescribeContent(context.Context, string) (contracts.ContentDescriptor, error)
 	ReadContentChunk(context.Context, contracts.ContentReadRequest) ([]byte, error)
@@ -32,8 +41,7 @@ func addContentTools(server *sdk.Server, api contentAPI) {
 		if !d.Valid() || d.Ref != q.Ref {
 			return remoteFailure(contracts.Fail("RESPONSE_INCOMPLETE", "Invalid content descriptor")), nil
 		}
-		raw, _ := json.Marshal(d)
-		return &sdk.CallToolResult{StructuredContent: d, Content: []sdk.Content{&sdk.TextContent{Text: string(raw)}, &sdk.ResourceLink{URI: "sjtu-content://" + d.Ref, Name: d.Name, MIMEType: d.MIMEType, Size: &d.Size}}}, nil
+		return contentResult(d), nil
 	})
 	server.AddResourceTemplate(&sdk.ResourceTemplate{URITemplate: "sjtu-content://{ref}", Name: "已授权内容", Description: "读取短期引用的完整小内容（最多 128 KiB）；每次读取重新校验授权与版本，无文件枚举。"}, func(ctx context.Context, req *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {
 		ref := strings.TrimPrefix(req.Params.URI, "sjtu-content://")
@@ -48,7 +56,7 @@ func addContentTools(server *sdk.Server, api contentAPI) {
 			return nil, contracts.Fail("RESPONSE_INCOMPLETE", "Invalid content descriptor")
 		}
 		if d.Size > maxInlineContent {
-			return nil, contracts.Fail("CONTENT_TOO_LARGE", "MCP inline content limit is 128 KiB; use sjtu content download or the Go SDK")
+			return nil, contracts.Fail("CONTENT_TOO_LARGE", "MCP inline content limit is 128 KiB; use sjtu content download or an application SDK")
 		}
 		body, err := api.ReadContentChunk(ctx, contracts.ContentReadRequest{Ref: ref, Version: d.Version, Length: max(1, int(d.Size))})
 		if err != nil {

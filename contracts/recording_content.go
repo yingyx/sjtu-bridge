@@ -45,7 +45,7 @@ func RecordingContentCapability(account string, courses []string, view string, l
 	p["course_ref"].(map[string]any)["enum"] = append([]string{}, courses...)
 	p["limit"].(map[string]any)["maximum"] = limit
 	c.InputSchema, _ = json.Marshal(in)
-	c.OutputSchema, _ = json.Marshal(ContentDescriptorSchema())
+	c.OutputSchema = ContentOutputSchema()
 	c.Authorized = true
 	return c, true
 }

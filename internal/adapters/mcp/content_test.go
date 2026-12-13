@@ -2,6 +2,7 @@ package mcp_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"sync"
 	"testing"
@@ -41,7 +42,13 @@ func (s *contentStub) ReadContentChunk(_ context.Context, q contracts.ContentRea
 func TestContentMCPReferenceReadLimitsAndRevocation(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	api := &contentStub{d: contracts.ContentDescriptor{Ref: strings.Repeat("a", 64), Name: "合成.txt", MIMEType: "text/plain", Size: 3, Version: "v1", ExpiresAt: time.Now().Add(time.Minute), ChunkSize: contracts.ContentChunkSize}}
+	api := &contentStub{d: contracts.ContentDescriptor{Ref: strings.Repeat("a", 64), ResumeID: strings.Repeat("d", 64), Name: "合成.txt", MIMEType: "text/plain", Size: 3, Version: "v1", ExpiresAt: time.Now().Add(time.Minute), ChunkSize: contracts.ContentChunkSize}}
+	capability, ok := contracts.CanvasContentCapability("canvas:user:7", []string{"canvas:course:1"}, "content_v1", 1)
+	if !ok {
+		t.Fatal("content capability")
+	}
+	api.capabilities = []contracts.Capability{capability}
+	api.response, _ = json.Marshal(api.d)
 	srv, err := adapter.NewRemote(ctx, api)
 	if err != nil {
 		t.Fatal(err)
@@ -57,6 +64,14 @@ func TestContentMCPReferenceReadLimitsAndRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cs.Close()
+	issued, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: contracts.MCPToolName(contracts.CanvasFileContent), Arguments: map[string]any{"account_ref": "canvas:user:7", "course_ref": "canvas:course:1", "view": "content_v1", "limit": 1, "item_id": "7"}})
+	if err != nil || issued.IsError || len(issued.Content) != 2 {
+		t.Fatal("content capability did not return resource link", err)
+	}
+	direct, ok := issued.Content[1].(*sdk.ResourceLink)
+	if !ok || direct.URI != "sjtu-content://"+api.d.Ref {
+		t.Fatal("wrong content link")
+	}
 	listed, err := cs.ListResourceTemplates(ctx, nil)
 	if err != nil || len(listed.ResourceTemplates) != 1 || listed.ResourceTemplates[0].URITemplate != "sjtu-content://{ref}" {
 		t.Fatal(listed, err)

@@ -19,6 +19,7 @@ import (
 
 	"github.com/yingyx/sjtu-bridge/contracts"
 	"github.com/yingyx/sjtu-bridge/internal/domain"
+	"github.com/yingyx/sjtu-bridge/internal/providers/paging"
 	"github.com/yingyx/sjtu-bridge/internal/strictjson"
 	"github.com/yingyx/sjtu-bridge/internal/transport"
 	"golang.org/x/net/html"
@@ -677,9 +678,9 @@ func (s Service) readRecordings(ctx context.Context, p *Provider, uid, id string
 		return out, e
 	}
 	page := 1
-	if next != "" {
+	if next != "" && id == "canvas.recordings.list" {
 		page, e = strconv.Atoi(next)
-		if e != nil || page < 2 || page > 10000 || id != "canvas.recordings.list" {
+		if e != nil || page < 2 || page > 10000 {
 			return out, contracts.Fail("UPSTREAM_CHANGED", "Invalid recording continuation")
 		}
 	}
@@ -743,13 +744,19 @@ func (s Service) readRecordings(ctx context.Context, p *Provider, uid, id string
 			}
 		}
 		if id != "canvas.recordings.list" {
-			text, count, cut, e := s.recordingText(ctx, token, string(r.ID), id)
+			text, count, e := s.recordingText(ctx, token, string(r.ID), id)
 			if e != nil {
 				return out, e
 			}
-			row.Body = &text
+			parts, continuation, e := paging.Slice(recordingTextPages(text), 1, next)
+			if e != nil {
+				return out, e
+			}
+			cut := false
+			row.Body = &parts[0]
 			row.Count = &count
 			row.Truncated = &cut
+			out.Next = continuation
 		}
 		out.Rows = append(out.Rows, row)
 	}
@@ -769,7 +776,7 @@ func (s Service) readRecordings(ctx context.Context, p *Provider, uid, id string
 	return out, nil
 }
 
-func (s Service) recordingText(ctx context.Context, token, item, id string) (string, int, bool, error) {
+func (s Service) recordingText(ctx context.Context, token, item, id string) (string, int, error) {
 	path := recordingBase + "/v1/course/ai/translate/" + item
 	q := url.Values{"useOriginal": {"true"}}
 	if id == "canvas.recordings.slides" {
@@ -778,15 +785,16 @@ func (s Service) recordingText(ctx context.Context, token, item, id string) (str
 	}
 	raw, e := s.recordingRead(ctx, token, path, q)
 	if e != nil {
-		return "", 0, false, e
+		return "", 0, e
 	}
 	var text strings.Builder
 	count := 0
+	hasText := false
 	if id == "canvas.recordings.transcript" {
 		var v struct {
 			Before []struct {
-				Start int64  `json:"bg"`
-				End   int64  `json:"ed"`
+				Start *int64 `json:"bg"`
+				End   *int64 `json:"ed"`
 				Text  string `json:"res"`
 			} `json:"beforeAssemblyList"`
 			After []struct {
@@ -794,56 +802,81 @@ func (s Service) recordingText(ctx context.Context, token, item, id string) (str
 			} `json:"afterAssemblyList"`
 		}
 		if strictjson.Decode(raw, &v) != nil || (v.Before == nil && v.After == nil) || len(v.Before) > 10000 {
-			return "", 0, false, contracts.Fail("UPSTREAM_CHANGED", "Invalid recording transcript")
+			return "", 0, contracts.Fail("UPSTREAM_CHANGED", "Invalid recording transcript")
 		}
 		for _, r := range v.Before {
-			if r.Start < 0 || r.End < r.Start {
-				return "", 0, false, contracts.Fail("UPSTREAM_CHANGED", "Invalid transcript timing")
+			if r.Start == nil || r.End == nil || *r.Start < 0 || *r.End < *r.Start {
+				return "", 0, contracts.Fail("UPSTREAM_CHANGED", "Invalid transcript timing")
 			}
-			fmt.Fprintf(&text, "[%d–%d ms] %s\n", r.Start, r.End, cleanCanvasText(r.Text))
+			cue := cleanCanvasText(r.Text)
+			hasText = hasText || cue != ""
+			fmt.Fprintf(&text, "[%d–%d ms] %s\n", *r.Start, *r.End, cue)
 			count++
 		}
 		if count == 0 && len(v.After) > 0 {
-			return "", 0, false, contracts.Fail("UPSTREAM_CHANGED", "Only alternate transcript is available; original view is unavailable")
+			return "", 0, contracts.Fail("RESOURCE_UNAVAILABLE", "Only alternate transcript is available; original view is unavailable")
 		}
 	} else {
 		var v struct {
 			Docs []struct {
 				Text     string          `json:"ocrText"`
 				Keywords json.RawMessage `json:"textKeywordList"`
+				Seek     json.RawMessage `json:"imageSeekTime"`
 			} `json:"docList"`
 		}
 		if strictjson.Decode(raw, &v) != nil || v.Docs == nil || len(v.Docs) > 5000 {
-			return "", 0, false, contracts.Fail("UPSTREAM_CHANGED", "Invalid recording slides")
+			return "", 0, contracts.Fail("UPSTREAM_CHANGED", "Invalid recording slides")
 		}
 		for i, r := range v.Docs {
 			count++
-			fmt.Fprintf(&text, "[投影片 %d]\n", i+1)
-			if r.Text != "" {
-				text.WriteString(cleanCanvasText(r.Text))
-			} else {
-				keywords, err := recordingKeywords(r.Keywords)
-				if err != nil {
-					return "", 0, false, err
-				}
-				for _, word := range keywords {
-					text.WriteString(cleanCanvasText(word))
-					text.WriteByte(' ')
+			title := fmt.Sprintf("投影片 %d", i+1)
+			var seek json.Number
+			if json.Unmarshal(r.Seek, &seek) == nil {
+				if seconds, err := seek.Int64(); err == nil && seconds >= 0 {
+					title += fmt.Sprintf(" · %d s", seconds)
 				}
 			}
-			text.WriteByte('\n')
+			ocr := cleanCanvasText(r.Text)
+			if ocr == "" {
+				keywords, err := recordingKeywords(r.Keywords)
+				if err != nil {
+					return "", 0, err
+				}
+				ocr = cleanCanvasText(strings.Join(keywords, " "))
+				if ocr == "" {
+					fmt.Fprintf(&text, "[%s · 无文字]\n", title)
+					continue
+				}
+				title += " · 关键词"
+			}
+			hasText = true
+			fmt.Fprintf(&text, "[%s]\n%s\n", title, ocr)
 		}
 	}
-	body := cleanCanvasText(text.String())
-	cut := false
-	if len(body) > 32768 {
-		body = body[:32768]
-		for !utf8.ValidString(body) {
-			body = body[:len(body)-1]
-		}
-		cut = true
+	if !hasText {
+		return "", 0, contracts.Fail("RESOURCE_UNAVAILABLE", "No source text is available for this recording view")
 	}
-	return body, count, cut, nil
+	return strings.TrimRight(text.String(), "\n"), count, nil
+}
+
+// Keep line boundaries where possible and preserve every UTF-8 byte. A single
+// unusually long line can span pages, so clients can concatenate page bodies.
+func recordingTextPages(body string) []string {
+	const maxPage = 32 << 10
+	var pages []string
+	for len(body) > maxPage {
+		end := maxPage
+		if newline := strings.LastIndexByte(body[:end], '\n'); newline >= 0 {
+			end = newline + 1
+		} else {
+			for !utf8.RuneStart(body[end]) {
+				end--
+			}
+		}
+		pages = append(pages, body[:end])
+		body = body[end:]
+	}
+	return append(pages, body)
 }
 
 // The public player exposes textKeywordList as strings, word/text objects,

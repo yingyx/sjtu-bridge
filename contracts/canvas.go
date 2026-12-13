@@ -81,6 +81,12 @@ type CanvasReadRules struct {
 	List, Body, Item, Module, Dates, Directory bool
 }
 
+func (r CanvasReadRules) RecordingText() bool {
+	return r.ID == "canvas.recordings.transcript" || r.ID == "canvas.recordings.slides"
+}
+
+func (r CanvasReadRules) Paginated() bool { return r.List || r.RecordingText() }
+
 var canvasReadRules = []CanvasReadRules{
 	{ID: CanvasFileContent, View: "content_v1", Kind: "file_content", Item: true},
 	{ID: CanvasRecordingContent, View: "content_v1", Kind: "recording_content", Item: true},
@@ -151,7 +157,7 @@ func (r CanvasReadRules) ValidQuery(q CanvasQuery) bool {
 	if q.AssignmentID != "" || q.MediaKind != "" || q.Index != 0 {
 		return false
 	}
-	if q.AccountRef == "" || len(q.AccountRef) > 128 || q.View != r.View || q.Limit < 1 || q.Limit > 100 || len(q.Cursor) > 64 || (!r.List && q.Cursor != "") {
+	if q.AccountRef == "" || len(q.AccountRef) > 128 || q.View != r.View || q.Limit < 1 || q.Limit > 100 || len(q.Cursor) > 64 || (!r.Paginated() && q.Cursor != "") {
 		return false
 	}
 	if r.Directory {
@@ -203,7 +209,7 @@ func canvasInputDefinition(id string) map[string]any {
 		p["course_ref"] = map[string]any{"type": "string", "pattern": CanvasCourseRef.String(), "description": "获准课程；不接受全局、组或 section 范围"}
 		required = append(required, "course_ref")
 	}
-	if r.List {
+	if r.Paginated() {
 		p["cursor"] = map[string]any{"type": "string", "maxLength": 64, "description": "同能力、同参数的 next_cursor；有效期 5 分钟"}
 	}
 	for _, field := range []struct {
@@ -252,7 +258,7 @@ func (r CanvasReadRules) Fields() []string {
 		f = append(f, "parent_ref", "count", "position", "locked")
 	case "recording":
 		f = append(f, "state", "start_at", "end_at", "location")
-		if r.ID == "canvas.recordings.transcript" || r.ID == "canvas.recordings.slides" {
+		if r.RecordingText() {
 			f = append(f, "body", "truncated", "count")
 		}
 	case "submission":
@@ -319,6 +325,9 @@ func CanvasCapability(id, account string, courses []string, view string, limit i
 	required := []string{"course_ref", "ref", "title", "url"}
 	if r.Body {
 		required = append(required, "body", "truncated")
+	}
+	if r.RecordingText() {
+		required = append(required, "body", "truncated", "count")
 	}
 	out := obj(map[string]any{"schema_version": map[string]any{"const": "1"}, "request_id": str, "data": obj(map[string]any{"items": map[string]any{"type": "array", "maxItems": limit, "items": obj(properties, required)}}, []string{"items"}), "meta": obj(map[string]any{"provider": map[string]any{"const": "canvas"}, "coverage": map[string]any{"enum": []string{"complete", "page"}}, "fetched_at": str, "next_cursor": map[string]any{"type": []string{"string", "null"}}, "has_more": map[string]any{"type": "boolean"}}, []string{"provider", "coverage", "fetched_at", "next_cursor", "has_more"})}, []string{"schema_version", "request_id", "data", "meta"})
 	c.Authorized = true

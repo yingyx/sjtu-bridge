@@ -3,6 +3,7 @@ package engine
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -30,6 +31,7 @@ type active struct {
 
 // Personal runs only inside the Broker. No adapter constructs it with a secret.
 type Personal struct {
+	bindingKey      [32]byte
 	Content         *ContentStore
 	capability      contracts.Capability // immutable reviewed definition
 	Store           *storage.Store
@@ -46,7 +48,9 @@ type Personal struct {
 }
 
 func NewPersonal(s *storage.Store, p domain.Canvas, a Auditor) *Personal {
-	return &Personal{capability: contracts.AssignmentMetadata(), Store: s, Provider: p, Audit: a, cursors: map[string]cursor{}, active: map[string]active{}, admission: make(chan struct{}, 18), global: make(chan struct{}, 4), provider: make(chan struct{}, 2)}
+	var key [32]byte
+	rand.Read(key[:])
+	return &Personal{bindingKey: key, capability: contracts.AssignmentMetadata(), Store: s, Provider: p, Audit: a, cursors: map[string]cursor{}, active: map[string]active{}, admission: make(chan struct{}, 18), global: make(chan struct{}, 4), provider: make(chan struct{}, 2)}
 }
 func (p *Personal) Do(ctx context.Context, fn func(context.Context) error) error {
 	select {
@@ -85,17 +89,30 @@ func (p *Personal) InvalidateGrant(grant string, throughGeneration uint64) {
 }
 
 func (p *Personal) invalidate(app, credential, grant string, throughGeneration uint64) {
+	matches := func(a, c, g string, generation uint64) bool {
+		return (app == "" || app == a) && (credential == "" || credential == c) && (grant == "" || grant == g && generation <= throughGeneration)
+	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	for id, a := range p.active {
-		if (app == "" || app == a.AppID) && (credential == "" || credential == a.CredentialID) && (grant == "" || (grant == a.GrantID && a.GrantGeneration <= throughGeneration)) {
+		if matches(a.AppID, a.CredentialID, a.GrantID, a.GrantGeneration) {
 			a.Cancel()
 			delete(p.active, id)
 		}
 	}
 	for id, c := range p.cursors {
-		if (app == "" || app == c.Key.AppID) && (credential == "" || credential == c.Key.CredentialID) && (grant == "" || (grant == c.Key.GrantID && c.Key.GrantGen <= throughGeneration)) {
+		if matches(c.Key.AppID, c.Key.CredentialID, c.Key.GrantID, c.Key.GrantGen) {
 			delete(p.cursors, id)
+		}
+	}
+	p.mu.Unlock()
+	if p.Content != nil {
+		p.Content.mu.Lock()
+		defer p.Content.mu.Unlock()
+		for ref, entry := range p.Content.entries {
+			l := entry.lease
+			if matches(l.App.ID, l.Credential.ID, l.Grant.ID, l.Grant.Generation) {
+				delete(p.Content.entries, ref)
+			}
 		}
 	}
 }

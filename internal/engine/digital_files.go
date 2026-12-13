@@ -36,25 +36,13 @@ func (p *Personal) invokeDigitalContent(ctx context.Context, token string, inv c
 		return contracts.Fail("PERMISSION_DENIED", "Content provider is unavailable")
 	}
 	scope := q.Scope(inv.Capability)
-	lease, e := p.Store.ResolveRead(token, scope)
-	if e != nil {
-		return e
-	}
-	request.bind(lease, scope, "digital:content")
 	object := q.Path
 	if inv.Capability == contracts.MailAttachmentCapability {
 		b, _ := json.Marshal(map[string]string{"id": q.ItemID, "part": q.Part})
 		object = string(b)
 	}
-	d, e := p.Content.Issue(ctx, token, scope, source, object)
-	if e != nil {
-		return e
-	}
-	raw, e := json.Marshal(d)
-	if e != nil {
-		return contracts.Fail("UPSTREAM_CHANGED", "Invalid content descriptor")
-	}
-	return request.publish(ctx, token, raw, send)
+	_, e = p.Content.issue(ctx, request, token, scope, source, object, send)
+	return e
 }
 
 // projectDigital rebuilds exactly the selected view. Neither a Provider union

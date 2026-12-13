@@ -89,7 +89,10 @@ func (c *Client) DownloadContent(ctx context.Context, ref string, w io.Writer, p
 	if w == nil {
 		return d, contracts.Fail("INVALID_ARGUMENT", "An output writer is required")
 	}
-	var offset int64
+	return c.copyContent(ctx, d, 0, w, progress)
+}
+
+func (c *Client) copyContent(ctx context.Context, d contracts.ContentDescriptor, offset int64, w io.Writer, progress func(int64, int64) error) (contracts.ContentDescriptor, error) {
 	for {
 		if ctx.Err() != nil {
 			return d, transportError(ctx, ctx.Err())
@@ -105,12 +108,15 @@ func (c *Client) DownloadContent(ctx context.Context, ref string, w io.Writer, p
 		if length == 0 {
 			length = 1
 		}
-		chunk, err := c.readContentChunk(ctx, contracts.ContentReadRequest{Ref: ref, Version: d.Version, Offset: offset, Length: length}, d.Size)
+		chunk, err := c.readContentChunk(ctx, contracts.ContentReadRequest{Ref: d.Ref, Version: d.Version, Offset: offset, Length: length}, d.Size)
 		if err != nil {
 			return d, err
 		}
 		if int64(len(chunk)) != min(int64(length), d.Size-offset) {
 			return d, contracts.Fail("RESPONSE_INCOMPLETE", "Content size changed during transfer")
+		}
+		if ctx.Err() != nil {
+			return d, transportError(ctx, ctx.Err())
 		}
 		n, err := w.Write(chunk)
 		if err != nil || n != len(chunk) {

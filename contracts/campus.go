@@ -282,8 +282,8 @@ func CampusCapability(id, account string, resources []string, view string, limit
 	meta := object(metaProps, []string{"provider", "coverage", "fetched_at", "next_cursor", "has_more"})
 	c.OutputSchema, _ = json.Marshal(object(map[string]any{"schema_version": map[string]any{"const": "1"}, "request_id": str, "data": object(map[string]any{"items": map[string]any{"type": "array", "maxItems": limit, "items": object(rowProps, required)}}, []string{"items"}), "meta": meta}, []string{"schema_version", "request_id", "data", "meta"}))
 	c.Authorized = true
-	if id == PanContentCapability || id == MailAttachmentCapability {
-		c.OutputSchema = digitalContentSchema()
+	if DeliversContent(id) {
+		c.OutputSchema = ContentOutputSchema()
 	}
 	return c, true
 }

@@ -45,6 +45,10 @@ func TestCanvasReadFamilyThroughBrokerAndFixedViews(t *testing.T) {
 			ref = "canvas:course:1"
 		}
 		row := contracts.CanvasRecord{CourseRef: "canvas:course:1", Ref: ref, Title: "合成课程项", URL: "https://oc.sjtu.edu.cn/courses/1", Body: &body, Truncated: &truncated, Code: "SYNTHETIC_UNSCOPED_CODE"}
+		if r.RecordingText() {
+			count := 2
+			row.Count = &count
+		}
 		if id == "canvas.submissions.feedback" {
 			grade, score := "A", 95.0
 			row.Grade, row.Score = &grade, &score
@@ -52,7 +56,7 @@ func TestCanvasReadFamilyThroughBrokerAndFixedViews(t *testing.T) {
 			row.Comments = []contracts.CanvasSubmissionComment{{ID: "12", Author: "合成教师", Body: "合成反馈", CreatedAt: "2026-10-25T00:00:00Z"}}
 		}
 		out := domain.CanvasPage{Rows: []contracts.CanvasRecord{row}}
-		if r.List && next == "" {
+		if r.Paginated() && next == "" {
 			out.Next = "SYNTHETIC_NEXT"
 		}
 		return out, nil
@@ -138,7 +142,7 @@ func TestCanvasReadFamilyThroughBrokerAndFixedViews(t *testing.T) {
 			if r.Kind != "course" && strings.Contains(string(v), "SYNTHETIC_UNSCOPED_CODE") {
 				t.Fatal("unreviewed provider field leaked")
 			}
-			if r.List {
+			if r.Paginated() {
 				if !out.Meta.HasMore || out.Meta.NextCursor == nil {
 					t.Fatal("lost pagination")
 				}
@@ -151,6 +155,15 @@ func TestCanvasReadFamilyThroughBrokerAndFixedViews(t *testing.T) {
 						t.Fatal("cursor not bound to module")
 					}
 					q.ModuleID = "5"
+				}
+				if r.RecordingText() {
+					q.ItemID = "10"
+					raw, _ = json.Marshal(q)
+					before := calls
+					if _, e := invoke(contracts.Invocation{Capability: id, Input: raw}); e == nil || calls != before {
+						t.Fatal("text cursor not bound to the requested lecture")
+					}
+					q.ItemID = "9"
 				}
 				raw, _ = json.Marshal(q)
 				if _, e := invoke(contracts.Invocation{Capability: id, Input: raw}); e != nil {

@@ -1,6 +1,7 @@
 package contracts
 
 import (
+	"encoding/json"
 	"mime"
 	"regexp"
 	"strings"
@@ -19,6 +20,9 @@ var contentRefPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // ContentDescriptor describes an immutable version through a short-lived,
 // application-bound reference. It contains no upstream or local file location.
 type ContentDescriptor struct {
+	// ResumeID identifies this immutable object and authorization within one
+	// Broker run. It cannot be used instead of a live reference.
+	ResumeID  string    `json:"resume_id"`
 	Ref       string    `json:"ref"`
 	Name      string    `json:"name"`
 	MIMEType  string    `json:"mime_type"`
@@ -37,6 +41,16 @@ type ContentReadRequest struct {
 	Version string `json:"version"`
 	Offset  int64  `json:"offset"`
 	Length  int    `json:"length"`
+}
+
+// DeliversContent identifies capabilities whose result is a descriptor.
+// It grants no authority to issue or consume references.
+func DeliversContent(id string) bool {
+	switch id {
+	case CanvasFileContent, CanvasRecordingContent, PanContentCapability, MailAttachmentCapability:
+		return true
+	}
+	return false
 }
 
 func ValidContentRef(ref string) bool { return contentRefPattern.MatchString(ref) }
@@ -60,7 +74,7 @@ func (q ContentReadRequest) Valid() bool {
 }
 
 func (d ContentDescriptor) Valid() bool {
-	if !ValidContentRef(d.Ref) || !ValidContentVersion(d.Version) || d.Size < 0 || d.Size > MaxContentBytes || d.ChunkSize != ContentChunkSize || d.ExpiresAt.IsZero() {
+	if !contentRefPattern.MatchString(d.ResumeID) || !ValidContentRef(d.Ref) || !ValidContentVersion(d.Version) || d.Size < 0 || d.Size > MaxContentBytes || d.ChunkSize != ContentChunkSize || d.ExpiresAt.IsZero() {
 		return false
 	}
 	if len(d.Name) == 0 || len(d.Name) > 255 || !utf8.ValidString(d.Name) || strings.TrimSpace(d.Name) != d.Name || d.Name == "." || d.Name == ".." || strings.ContainsAny(d.Name, `/\`) {
@@ -75,10 +89,18 @@ func (d ContentDescriptor) Valid() bool {
 	return err == nil && len(d.MIMEType) <= 128 && len(params) == 0 && strings.Contains(mediaType, "/") && mediaType == d.MIMEType
 }
 
+// ContentOutputSchema is independent of the application grant. The input
+// schema and the right to actually request a reference remain scoped.
+func ContentOutputSchema() json.RawMessage {
+	raw, _ := json.Marshal(ContentDescriptorSchema())
+	return raw
+}
+
 // ContentDescriptorSchema is shared by explicit content-producing capabilities.
 // A descriptor contains only an application-bound reference, never a URL.
 func ContentDescriptorSchema() map[string]any {
 	return map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
+		"resume_id":  map[string]any{"type": "string", "pattern": "^[0-9a-f]{64}$"},
 		"ref":        map[string]any{"type": "string", "pattern": "^[0-9a-f]{64}$"},
 		"name":       map[string]any{"type": "string", "minLength": 1, "maxLength": 255},
 		"mime_type":  map[string]any{"type": "string", "maxLength": 128},
@@ -86,5 +108,5 @@ func ContentDescriptorSchema() map[string]any {
 		"version":    map[string]any{"type": "string", "minLength": 1, "maxLength": 128},
 		"expires_at": map[string]any{"type": "string"},
 		"chunk_size": map[string]any{"type": "integer", "const": ContentChunkSize},
-	}, "required": []string{"ref", "name", "mime_type", "size", "version", "expires_at", "chunk_size"}}
+	}, "required": []string{"resume_id", "ref", "name", "mime_type", "size", "version", "expires_at", "chunk_size"}}
 }

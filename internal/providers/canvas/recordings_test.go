@@ -2,11 +2,13 @@ package canvas
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/yingyx/sjtu-bridge/contracts"
 	"github.com/yingyx/sjtu-bridge/internal/transport"
@@ -93,6 +95,65 @@ func TestRecordingScopedSessionAndMaterials(t *testing.T) {
 		if id == "canvas.recordings.slides" && (page.Rows[0].Body == nil || !strings.Contains(*page.Rows[0].Body, "合成投影片文字")) {
 			t.Fatal("slide OCR missing")
 		}
+	}
+}
+
+func TestRecordingTextContinuesPastPageBudget(t *testing.T) {
+	s := recordingFixture(t)
+	base := s.RecordingClient
+	long := strings.Repeat("讲解", 6000)
+	late := "模拟小测覆盖第三章"
+	s.RecordingClient = recordingClientFunc{post: func(u *url.URL, h http.Header, b []byte) (transport.Reply, error) {
+		return base.Post(context.Background(), u, h, b)
+	}, get: func(u *url.URL, h http.Header) (transport.Reply, error) {
+		switch u.Path {
+		case recordingBase + "/v1/course/ai/translate/9":
+			first, _ := json.Marshal(long)
+			last, _ := json.Marshal(late)
+			return reply(`{"status":200,"data":{"beforeAssemblyList":[{"bg":0,"ed":1000,"res":` + string(first) + `},{"bg":3500000,"ed":3501000,"res":` + string(last) + `}]}}`), nil
+		case recordingBase + "/v1/course/ai/ppt":
+			first, _ := json.Marshal(long)
+			return reply(`{"status":200,"data":{"docList":[{"ocrText":` + string(first) + `,"imageSnapshotTime":10000000},{"textKeywordList":["第三章"],"imageSeekTime":"3500"}]}}`), nil
+		default:
+			return base.Get(context.Background(), u, h)
+		}
+	}}
+	for _, tc := range []struct{ id, want string }{
+		{"canvas.recordings.transcript", "[0–1000 ms] " + long + "\n[3500000–3501000 ms] " + late},
+		{"canvas.recordings.slides", "[投影片 1]\n" + long + "\n[投影片 2 · 3500 s · 关键词]\n第三章"},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			q := canvasTestQuery(tc.id)
+			read := func(next string) (string, string, error) {
+				page, e := s.ReadCanvas(context.Background(), []byte("SYNTHETIC_CANVAS"), q.AccountRef, tc.id, q, []string{q.CourseRef}, next)
+				if e != nil {
+					return "", "", e
+				}
+				row := page.Rows[0]
+				if row.Body == nil || len(*row.Body) > 32<<10 || !utf8.ValidString(*row.Body) || row.Truncated == nil || *row.Truncated || row.Count == nil || *row.Count != 2 {
+					t.Fatal("invalid recording text page")
+				}
+				return *row.Body, page.Next, nil
+			}
+			body, next, e := read("")
+			if e != nil || next == "" {
+				t.Fatal("missing continuation for a long recording", e)
+			}
+			for page := 1; next != ""; page++ {
+				if page > 4 {
+					t.Fatal("pagination made no progress")
+				}
+				var part string
+				part, next, e = read(next)
+				if e != nil {
+					t.Fatal(e)
+				}
+				body += part
+			}
+			if body != tc.want {
+				t.Fatal("source text was lost or reordered across pages")
+			}
+		})
 	}
 }
 

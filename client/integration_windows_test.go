@@ -48,7 +48,7 @@ func TestBrokerSDKCLIMCPParity(t *testing.T) {
 	if e != nil {
 		t.Skip("fixed endpoint occupied; never displace a running Broker")
 	}
-	b := broker.New(store, &testkit.Canvas{}, &storage.Audit{Path: filepath.Join(d, "audit.jsonl")}, local.Random(), endpoint)
+	b := broker.New(store, &integrationCanvas{}, &storage.Audit{Path: filepath.Join(d, "audit.jsonl")}, local.Random(), endpoint)
 	// This deadline covers the whole multi-entrypoint workflow, including many
 	// CLI constructions under race instrumentation, not one business request.
 	// Production per-request deadlines remain enforced by the Broker/Engine.
@@ -225,13 +225,10 @@ func TestBrokerSDKCLIMCPParity(t *testing.T) {
 	if json.Unmarshal(raw, &fromMCP) != nil || !reflect.DeepEqual(expected.Data, fromMCP.Data) || bytes.Contains(raw, []byte(`"title"`)) {
 		t.Fatal("MCP projection differs")
 	}
-	contentRef := testConnectedContent(t, ctx, b, c, path, session, q)
+	testConnectedContent(t, ctx, b, c, path, session, q, credential.ID)
 	// Retaining the MCP connection/tool name never retains revoked permission.
 	if _, e = b.Manage(ctx, broker.AdminRequest{Action: "grant_revoke", ClientID: "b", GrantID: granted.(storage.Grant).ID}); e != nil {
 		t.Fatal(e)
-	}
-	if _, e = c.DescribeContent(ctx, contentRef); e == nil {
-		t.Fatal("revoked content reference remains usable")
 	}
 	result, e = session.CallTool(ctx, &sdk.CallToolParams{Name: "learning_canvas_assignments_list", Arguments: q})
 	if e != nil || !result.IsError {
