@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -25,12 +26,28 @@ type Client struct {
 	token string
 }
 
+// Open uses passive IPC unless the caller has explicitly configured
+// SJTU_BRIDGE_AUTOSTART_EXE with a trusted absolute sjtu executable.
 func Open(path string) (*Client, error) {
+	return OpenWithBroker(path, os.Getenv("SJTU_BRIDGE_AUTOSTART_EXE"))
+}
+
+// OpenWithBroker selects the optional launcher for this client only.
+// An empty executable disables automatic startup even if the environment opts in.
+func OpenWithBroker(path, executable string) (*Client, error) {
+	return open(path, &local.Launcher{Executable: executable})
+}
+
+func open(path string, launcher *local.Launcher) (*Client, error) {
 	endpoint, token, err := link.Load(path)
 	if err != nil {
-		return nil, contracts.Fail("CLIENT_UNAUTHORIZED", "Application connection file is unavailable or unsafe")
+		var ce *link.ConnectionError
+		if errors.As(err, &ce) {
+			return nil, contracts.Fail(ce.Code, ce.Message)
+		}
+		return nil, contracts.Fail("CONNECTION_INVALID", "Invalid application connection")
 	}
-	return connect(endpoint, token), nil
+	return connectWithLauncher(endpoint, token, launcher), nil
 }
 
 // AttachSDK binds a one-use local data stream to this connection. The helper
@@ -43,8 +60,11 @@ func (c *Client) AttachSDK(ctx context.Context, proof []byte) (string, error) {
 	return v.Endpoint, err
 }
 
-func connect(endpoint, token string) *Client {
-	t := &http.Transport{Proxy: nil, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return local.Dial(ctx, endpoint) }, MaxConnsPerHost: 2, MaxIdleConns: 2, IdleConnTimeout: 30 * time.Second, ResponseHeaderTimeout: 20 * time.Second, MaxResponseHeaderBytes: 8192}
+func connect(endpoint, token string) *Client { return connectWithLauncher(endpoint, token, nil) }
+func connectWithLauncher(endpoint, token string, launcher *local.Launcher) *Client {
+	t := &http.Transport{Proxy: nil, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return local.Connect(ctx, launcher, endpoint, local.Dial)
+	}, MaxConnsPerHost: 2, MaxIdleConns: 2, IdleConnTimeout: 30 * time.Second, ResponseHeaderTimeout: 20 * time.Second, MaxResponseHeaderBytes: 8192}
 	return &Client{http: &http.Client{Transport: t, Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, token: token}
 }
 
@@ -97,7 +117,13 @@ func transportError(ctx context.Context, err error) error {
 	if errors.As(err, &timeout) && timeout.Timeout() {
 		return contracts.Fail("TIMEOUT", "Local request timed out")
 	}
-	return contracts.Fail("BROKER_UNAVAILABLE", "Local Broker unavailable; run sjtu broker run")
+	if errors.Is(err, local.ErrStart) {
+		return contracts.Fail("BROKER_START_FAILED", "Local Broker could not start")
+	}
+	if errors.Is(err, os.ErrPermission) {
+		return contracts.Fail("BROKER_ACCESS_DENIED", "Local Broker transport access denied")
+	}
+	return contracts.Fail("BROKER_UNAVAILABLE", "Local Broker unreachable from this environment")
 }
 
 func responseError(raw []byte) error {

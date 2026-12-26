@@ -60,7 +60,7 @@ func TestDE009FilterFlagsReachConnectionValidation(t *testing.T) {
 			root.SetArgs(append(args, test.flags...))
 			e := root.ExecuteContext(context.Background())
 			var failure *contracts.Error
-			if !errors.As(e, &failure) || failure.Code != "CLIENT_UNAUTHORIZED" {
+			if !errors.As(e, &failure) || failure.Code != "CONNECTION_PATH_INVALID" {
 				t.Fatal("valid flags did not reach connection validation", e)
 			}
 		})

@@ -7,8 +7,10 @@ import (
 	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
+	"syscall"
 
 	"golang.org/x/sys/unix"
 )
@@ -51,8 +53,8 @@ func SyncDir(path string) error {
 	defer f.Close()
 	return f.Sync()
 }
-func Lock(dir string) (func(), error) {
-	p := filepath.Join(dir, "broker.lock")
+func lockNamed(dir, name string) (func(), error) {
+	p := filepath.Join(dir, name)
 	f, e := os.OpenFile(p, os.O_CREATE|os.O_RDWR, 0600)
 	if e != nil {
 		return nil, e
@@ -62,10 +64,14 @@ func Lock(dir string) (func(), error) {
 	}
 	if e != nil {
 		f.Close()
-		return nil, errors.New("broker already running or unsafe lock")
+		if errors.Is(e, unix.EWOULDBLOCK) {
+			return nil, errBusy
+		}
+		return nil, e
 	}
 	return func() { unix.Flock(int(f.Fd()), unix.LOCK_UN); f.Close() }, nil
 }
+func detachBroker(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} }
 func Listen(endpoint string) (net.Listener, error) {
 	if e := Check(filepath.Dir(endpoint)); e != nil {
 		return nil, e

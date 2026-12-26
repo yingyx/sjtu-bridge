@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/yingyx/sjtu-bridge/contracts"
+	"github.com/yingyx/sjtu-bridge/internal/link"
 )
 
 type inputIssue struct {
@@ -118,6 +119,13 @@ func closeName(a, b string) bool {
 }
 
 func presentError(cmd *cobra.Command, err error) *cliError {
+	if errors.Is(err, link.ErrSession) {
+		return &cliError{Code: "BROKER_SESSION_FAILED", Message: "MCP 会话未建立或已中断。", Hint: "使用相同连接运行 sjtu doctor --connection 连接文件，核对应用身份和 Broker 版本。"}
+	}
+	var ce *link.ConnectionError
+	if errors.As(err, &ce) {
+		err = contracts.Fail(ce.Code, ce.Message)
+	}
 	var local *cliError
 	if errors.As(err, &local) {
 		copy := *local
@@ -135,15 +143,31 @@ func presentError(cmd *cobra.Command, err error) *cliError {
 			if strings.Contains(strings.ToLower(typed.Message), "cursor") {
 				e.Hint = "移除 --cursor，从第一页重新查询；续页须保持相同过滤条件和 --limit。"
 			}
+		case "CONNECTION_PATH_INVALID":
+			e.Hint = "请使用安装时确定的 --connection 绝对路径。"
+		case "CONNECTION_NOT_FOUND":
+			e.Hint = "核对配置的连接文件绝对路径。沙箱可能重定向 LOCALAPPDATA；请在获准的宿主环境用原连接运行 sjtu doctor --connection 连接文件。"
+		case "CONNECTION_ACCESS_DENIED", "CONNECTION_UNSAFE":
+			e.Hint = "核对执行环境及连接文件和父目录的所有者、私有权限与链接。不要放宽权限或复制令牌。"
+		case "CONNECTION_INVALID":
+			e.Hint = "核对应用连接文件的来源和对应的系统用户；不要显示或手改文件内容。"
 		case "CLIENT_UNAUTHORIZED":
-			e.Hint = "检查 --connection 指向的应用连接文件；由用户管理端核对应用是否已过期或撤销。"
+			e.Hint = "请由管理端核对应用连接是否已过期、轮换或撤销；不要切换应用重试。"
+		case "BROKER_ACCESS_DENIED":
+			e.Hint = "当前环境无法访问本机 Broker 管道或套接字。请在获准的宿主环境用同一连接诊断，不要放宽权限。"
+		case "BROKER_INCOMPATIBLE":
+			e.Hint = "当前 Broker 未提供诊断协议。核对 CLI 和运行中的 Broker 版本，升级后重启 Broker。"
+		case "RESPONSE_TOO_LARGE":
+			e.Hint = "若 auth status 超限，核对 CLI 和 Broker 是否均支持分页并已重启；业务查询请缩小范围或分页。"
 		case "PERMISSION_DENIED":
 			e.Hint = "使用相同 --connection 运行 sjtu capabilities list，核对当前可用能力与授权。"
 			if strings.Contains(strings.ToLower(typed.Message), "cursor") {
 				e.Hint = "移除 --cursor，从第一页重新查询；保持相同查询条件和 --limit。如仍被拒绝，使用相同 --connection 运行 sjtu capabilities list 核对授权。"
 			}
+		case "BROKER_START_FAILED":
+			e.Hint = "检查宿主环境、可执行文件路径和已有 Broker 配置。可在宿主终端用 sjtu broker run 查看启动错误，不要重新初始化。"
 		case "BROKER_UNAVAILABLE":
-			e.Hint = "在另一终端运行 sjtu broker run。"
+			e.Hint = "沙箱可能隔离管道。已获准启动时，在宿主环境运行 sjtu broker ensure --connection 原连接文件，勿自动重试写操作。"
 		case "WRITE_OUTCOME_UNKNOWN":
 			e.Hint = "上游可能已完成写入；先在官网核对指定路径，不能直接重试。"
 		case "CONFLICT":

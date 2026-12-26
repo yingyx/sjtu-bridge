@@ -43,6 +43,13 @@ func addPrivate(root *cobra.Command, out, diag io.Writer, input io.Reader, conne
 		}
 		return write(map[string]string{"status": "initialized"})
 	}})
+	bc.AddCommand(&cobra.Command{Use: "ensure", Short: "按需在后台启动单实例 Broker，并验证 --connection 指定的应用", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		result, err := ensureBroker(cmd.Context(), *connection)
+		if err != nil {
+			return err
+		}
+		return write(result)
+	}})
 	bc.AddCommand(&cobra.Command{Use: "run", Short: "在前台运行单实例 Broker", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error { return broker.Run(cmd.Context()) }})
 	var applyUpgrade bool
 	upgradeCmd := &cobra.Command{Use: "upgrade", Short: "离线预检旧版状态；显式确认后备份并升级", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {

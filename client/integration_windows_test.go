@@ -80,6 +80,17 @@ func TestBrokerSDKCLIMCPParity(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer c.Close()
+	var health, healthErr bytes.Buffer
+	if cli.Execute(ctx, []string{"doctor", "--connection", path, "--json"}, &health, &healthErr, strings.NewReader("")) != 0 ||
+		!strings.Contains(health.String(), `"connection":"authenticated"`) || !strings.Contains(health.String(), `"status_paging":true`) ||
+		strings.Contains(health.String(), "canvas:") || strings.Contains(health.String(), "b.connection") || healthErr.Len() != 0 {
+		t.Fatal("expected only authenticated Broker diagnostic metadata")
+	}
+	var ensured bytes.Buffer
+	if cli.Execute(ctx, []string{"broker", "ensure", "--connection", path, "--json"}, &ensured, &healthErr, strings.NewReader("")) != 0 ||
+		!strings.Contains(ensured.String(), `"started":false`) || !strings.Contains(ensured.String(), `"connection":"authenticated"`) {
+		t.Fatal("ensure failed to reuse active broker")
+	}
 	caps, e := c.Capabilities(ctx)
 	if e != nil || len(caps) != len(contracts.PublicCapabilities())+1 {
 		t.Fatal("SDK unified discovery", e, len(caps))
@@ -289,11 +300,11 @@ func TestBrokerSDKCLIMCPParity(t *testing.T) {
 	if e == nil && !publicResult.IsError {
 		t.Fatal("revoked MCP app invoked public tool")
 	}
-	for _, conn := range []string{path, filepath.Join(d, "absent.connection")} {
-		for _, args := range [][]string{{"capabilities", "list", "--connection", conn, "--json"}, {"campus", "websites", "list", "--connection", conn, "--json"}, {"services", "search", "Canvas", "--connection", conn, "--json"}, {"services", "describe", "canvas", "--connection", conn, "--json"}} {
+	for conn, want := range map[string]string{path: "CLIENT_UNAUTHORIZED", filepath.Join(d, "absent.connection"): "CONNECTION_NOT_FOUND"} {
+		for _, args := range [][]string{{"broker", "ensure", "--connection", conn, "--json"}, {"doctor", "--connection", conn, "--json"}, {"capabilities", "list", "--connection", conn, "--json"}, {"campus", "websites", "list", "--connection", conn, "--json"}, {"services", "search", "Canvas", "--connection", conn, "--json"}, {"services", "describe", "canvas", "--connection", conn, "--json"}} {
 			out.Reset()
 			diag.Reset()
-			if cli.Execute(ctx, args, &out, &diag, strings.NewReader("")) == 0 || out.Len() != 0 || !strings.Contains(diag.String(), "CLIENT_UNAUTHORIZED") {
+			if cli.Execute(ctx, args, &out, &diag, strings.NewReader("")) == 0 || out.Len() != 0 || !strings.Contains(diag.String(), want) {
 				t.Fatal("invalid CLI connection fell back to public", diag.String())
 			}
 		}

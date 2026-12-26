@@ -39,7 +39,7 @@ test("public session, scoped search, rejection and explicit close", async () => 
   await assert.rejects(client.capabilities(), code("SESSION_CLOSED"));
   await assert.rejects(
     Client.open({ executable, connection: resolve("missing-connection") }),
-    code("CLIENT_UNAUTHORIZED"),
+    code("CONNECTION_NOT_FOUND"),
   );
 });
 

@@ -48,10 +48,10 @@ func TestServiceDiscoveryShowsScopeManualLinksAndCurrentActions(t *testing.T) {
 
 func TestServiceDiscoveryFailsClosedAndHonorsOutputErrors(t *testing.T) {
 	for _, args := range [][]string{{"services", "list"}, {"services", "search", "作业"}, {"services", "describe", "canvas"}} {
-		for _, connection := range []string{"", filepath.Join(t.TempDir(), "missing.connection")} {
+		for connection, want := range map[string]string{"": "CONNECTION_PATH_INVALID", filepath.Join(t.TempDir(), "missing.connection"): "CONNECTION_NOT_FOUND"} {
 			var out, diag bytes.Buffer
 			command := append(append([]string{}, args...), "--connection", connection, "--json")
-			if Execute(context.Background(), command, &out, &diag, strings.NewReader("")) == 0 || out.Len() != 0 || !strings.Contains(diag.String(), "CLIENT_UNAUTHORIZED") {
+			if Execute(context.Background(), command, &out, &diag, strings.NewReader("")) == 0 || out.Len() != 0 || !strings.Contains(diag.String(), want) {
 				t.Fatal("connection ignored or public fallback", command, out.String(), diag.String())
 			}
 		}

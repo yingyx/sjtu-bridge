@@ -11,6 +11,8 @@ coverage.out
 connection.json
 audit.jsonl
 broker.lock
+broker-start.lock
+broker-run.json
 *.credentials.json
 /.tmp/
 .env
@@ -18,6 +20,8 @@ broker.lock
 !.env.example
 # Public contract index is generated and checked with the SDK sources.
 !/sdk/QUERIES.md
+# Distribute the generic skill only. Host paths are added outside the checkout.
+!/skills/sjtu-bridge/SKILL.md
 /sdk/typescript/node_modules/
 /sdk/typescript/dist/
 /sdk/typescript/*.tgz

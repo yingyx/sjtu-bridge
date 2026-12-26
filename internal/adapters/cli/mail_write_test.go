@@ -39,7 +39,7 @@ func TestMailboxMutationCLIValidatesBeforeConnection(t *testing.T) {
 			root := New(&out, &diag, strings.NewReader(tc.raw))
 			root.SetArgs(append(contracts.CLIPath(tc.id), "--connection", "synthetic-unused-path", "--input-json-stdin"))
 			var typed *contracts.Error
-			if e := root.ExecuteContext(context.Background()); !errors.As(e, &typed) || typed.Code != "CLIENT_UNAUTHORIZED" {
+			if e := root.ExecuteContext(context.Background()); !errors.As(e, &typed) || typed.Code != "CONNECTION_PATH_INVALID" {
 				t.Fatal("valid input did not reach connection check", e)
 			}
 			root = New(&out, &diag, strings.NewReader(strings.TrimSuffix(tc.raw, "}")+`,"recipients":["synthetic@example.invalid"]}`))

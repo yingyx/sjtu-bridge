@@ -19,6 +19,9 @@ func TestIPCAuditCoversRejectionsWithoutTrustingInput(t *testing.T) {
 	h.b.Engine.Audit = &events
 	handler := h.b.Handler()
 	for _, tc := range []struct{ method, path, token, body, op, identity, decision string }{
+		{"GET", "/v1/doctor", "PRIVATE_TOKEN", "", "doctor", "", "deny"},
+		{"GET", "/v1/doctor", h.a, "", "doctor", "a", "allow"},
+		{"POST", "/v1/doctor", h.a, "", "doctor", "a", "deny"},
 		{"GET", "/v1/capabilities", "PRIVATE_TOKEN", "", "discover", "", "deny"},
 		{"GET", "/v1/capabilities", h.a, "", "discover", "a", "allow"},
 		{"GET", "/v1/invoke", h.a, "", "invoke", "a", "deny"},

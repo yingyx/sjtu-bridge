@@ -46,6 +46,8 @@ func (b *Broker) auditIPC(w http.ResponseWriter, r *http.Request) *ipcAudit {
 		op = "sdk.attach"
 	case "/v1/invoke":
 		op = "invoke"
+	case "/v1/doctor":
+		op = "doctor"
 	case "/v1/capabilities":
 		op = "discover"
 	case "/v1/content/read":

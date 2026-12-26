@@ -39,7 +39,7 @@ func newRoot(out, diagnostics io.Writer, input io.Reader, stdioOnly bool) *cobra
 			return contracts.Fail("PERMISSION_DENIED", "Only the public profile is implemented")
 		}
 		if cmd.Flags().Changed("connection") && strings.TrimSpace(connection) == "" {
-			return contracts.Fail("CLIENT_UNAUTHORIZED", "Explicit application connection cannot be empty")
+			return contracts.Fail("CONNECTION_PATH_INVALID", "Explicit application connection cannot be empty")
 		}
 		return nil
 	}
@@ -76,9 +76,13 @@ func newRoot(out, diagnostics io.Writer, input io.Reader, stdioOnly bool) *cobra
 	}
 	addDiscovery(root, out, &profile, &connection, &jsonOutput, &verbose)
 	addServiceDiscovery(root, out, &profile, &connection, &jsonOutput, &verbose)
-	root.AddCommand(&cobra.Command{Use: "doctor", GroupID: "runtime", Short: "离线实现状态与诊断（不探测校园网站）", Args: cobra.NoArgs, RunE: withEngine(func(cmd *cobra.Command, api *bridge.Engine) error {
-		return writeResult(out, diagnostics, map[string]any{"version": "0.3.0", "profile": profile, "network_probed": false, "credential_store": "broker_system_keyring_aes_gcm", "providers": map[string]string{"publicinfo": "implemented", "servicenav": "bundled_navigation_only", "campuspublic": "anonymous_source_page_queries", "canvas": "broker_course_scoped_learning_read_only", "jaccount": "portal_specific_identity_required", "teaching": "broker_timetable_read_only", "sjtumail": "broker_inbox_headers_read_only", "activity": "broker_activity_discovery_calendar_and_own_records_read_only", "dekt": "broker_secondclass_fixed_records_read_only", "electric": "broker_bound_room_balance_and_daily_usage_read_only", "bath": "broker_bound_building_and_own_consumption_read_only", "jcourse": "broker_user_api_key_community_read_only", "ids": "anonymous_teaching_rooms_and_public_services", "campusfeed": "anonymous_rss_and_dining_queries"}, "capabilities": len(api.Capabilities())}, jsonOutput, verbose)
-	})})
+	root.AddCommand(&cobra.Command{Use: "doctor", GroupID: "runtime", Short: "检查本机版本；指定 --connection 时验证应用连接，不访问校园网站", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		result, err := diagnose(cmd.Context(), connection)
+		if err != nil {
+			return err
+		}
+		return writeResult(out, diagnostics, result, jsonOutput, verbose)
+	}})
 	registry, err := bridge.New(bridge.Options{})
 	if err != nil {
 		panic(err)

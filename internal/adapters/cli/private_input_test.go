@@ -105,7 +105,7 @@ func TestPrivateJSONInputReachesConnectionCheck(t *testing.T) {
 		root.SetArgs(append(strings.Fields(test.path), "--connection", "synthetic-unused-path", "--input-json-stdin"))
 		err := root.ExecuteContext(context.Background())
 		var connectionError *contracts.Error
-		if !errors.As(err, &connectionError) || connectionError.Code != "CLIENT_UNAUTHORIZED" {
+		if !errors.As(err, &connectionError) || connectionError.Code != "CONNECTION_PATH_INVALID" {
 			t.Fatalf("%s: valid JSON did not reach connection validation: %v", test.path, err)
 		}
 	}

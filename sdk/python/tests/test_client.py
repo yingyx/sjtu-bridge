@@ -28,7 +28,7 @@ class SDKTests(unittest.TestCase):
             self.assertEqual(c.service("failed-grade-record")["id"], "failed-grade-record")
         with self.assertRaisesRegex(BridgeError, "SESSION_CLOSED"):
             c.capabilities()
-        with self.assertRaisesRegex(BridgeError, "CLIENT_UNAUTHORIZED"):
+        with self.assertRaisesRegex(BridgeError, "CONNECTION_NOT_FOUND"):
             Client(EXE, Path("missing-connection").resolve())
 
     @unittest.skipUnless(CONNECTION, "requires isolated test Broker")

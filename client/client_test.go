@@ -26,9 +26,8 @@ func TestConnectionChecksAndUnavailable(t *testing.T) {
 	if e := local.WriteNew(path, b); e != nil {
 		t.Fatal(e)
 	}
-	if _, e := Open(path); e == nil {
-		t.Fatal("arbitrary endpoint accepted")
-	}
+	_, badFile := Open(path)
+	contentCode(t, badFile, "CONNECTION_INVALID")
 	if _, e := Open("relative.json"); e == nil {
 		t.Fatal("relative file accepted")
 	}

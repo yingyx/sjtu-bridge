@@ -246,7 +246,7 @@ func TestConnectedDiscoveryNeverFallsBackToPublic(t *testing.T) {
 	} {
 		var out, diag bytes.Buffer
 		args = append(args, "--connection", path, "--json")
-		if Execute(context.Background(), args, &out, &diag, strings.NewReader("")) == 0 || out.Len() != 0 || !strings.Contains(diag.String(), "CLIENT_UNAUTHORIZED") {
+		if Execute(context.Background(), args, &out, &diag, strings.NewReader("")) == 0 || out.Len() != 0 || !strings.Contains(diag.String(), "CONNECTION_NOT_FOUND") {
 			t.Fatalf("connection silently ignored: %v\n%s\n%s", args, out.String(), diag.String())
 		}
 	}
@@ -261,7 +261,7 @@ func TestExplicitEmptyConnectionIsRejected(t *testing.T) {
 		for _, value := range []string{"", "   "} {
 			var out, diag bytes.Buffer
 			command := append(append([]string{}, args...), "--connection="+value, "--json")
-			if Execute(context.Background(), command, &out, &diag, strings.NewReader("")) == 0 || out.Len() != 0 || !strings.Contains(diag.String(), "CLIENT_UNAUTHORIZED") {
+			if Execute(context.Background(), command, &out, &diag, strings.NewReader("")) == 0 || out.Len() != 0 || !strings.Contains(diag.String(), "CONNECTION_PATH_INVALID") {
 				t.Fatalf("explicit empty connection accepted: %v\n%s\n%s", command, out.String(), diag.String())
 			}
 		}

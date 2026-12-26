@@ -7,7 +7,9 @@ import (
 	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"syscall"
 
 	"github.com/Microsoft/go-winio"
 	"github.com/yingyx/sjtu-bridge/internal/local/peer"
@@ -57,8 +59,8 @@ func Replace(from, to string) error {
 
 // MoveFileEx WRITE_THROUGH is the Windows replacement durability boundary.
 func SyncDir(string) error { return nil }
-func Lock(dir string) (func(), error) {
-	p := filepath.Join(dir, "broker.lock")
+func lockNamed(dir, name string) (func(), error) {
+	p := filepath.Join(dir, name)
 	f, e := os.OpenFile(p, os.O_CREATE|os.O_RDWR, 0600)
 	if e != nil {
 		return nil, e
@@ -71,9 +73,15 @@ func Lock(dir string) (func(), error) {
 	e = windows.LockFileEx(windows.Handle(f.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, o)
 	if e != nil {
 		f.Close()
-		return nil, errors.New("broker already running")
+		if errors.Is(e, windows.ERROR_LOCK_VIOLATION) {
+			return nil, errBusy
+		}
+		return nil, e
 	}
 	return func() { windows.UnlockFileEx(windows.Handle(f.Fd()), 0, 1, 0, o); f.Close() }, nil
+}
+func detachBroker(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NEW_PROCESS_GROUP | windows.DETACHED_PROCESS}
 }
 func Listen(endpoint string) (net.Listener, error) {
 	s, e := peer.Descriptor()

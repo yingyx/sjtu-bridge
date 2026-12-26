@@ -100,6 +100,28 @@ go mod tidy
 
 授权数量较多时，管理端按应用筛选并自动翻页。`permissions list --app 应用名 --json` 用 `status` 区分有效、已过期和已撤销。升级到此版本后，请让 CLI 和运行中的 Broker 使用同一构建。
 
+### Codex 连接与诊断
+
+在 Windows 宿主 PowerShell 7 中，使用已有应用连接的**绝对路径**。先确认 PATH 上的 `sjtu.exe` 与正在运行的 Broker 都已更新。以下命令不会创建应用或授予权限。
+
+```powershell
+$connection = Join-Path $env:LOCALAPPDATA 'SJTUBridgeApps\codex\connection.json'
+sjtu doctor --connection $connection --json
+.\scripts\install-codex-skill.ps1 -Connection $connection
+```
+
+已有 Skill 时加 `-Update`，脚本会先备份再更新。安装时将验证过的绝对路径写入本机 Skill，避免沙箱重定向 `LOCALAPPDATA`。若沙箱无法访问 Broker 管道，通过宿主授权流程使用同一连接，保留文件和管道的私有权限。
+
+`sjtu doctor --json` 仅报告本地构建。带连接时，`connection=authenticated` 表示 Broker 已核验该应用，具体能力仍需通过发现确认。诊断不访问校园网站，不展示令牌、账号、授权或文件路径。若 `auth status` 报 `RESPONSE_TOO_LARGE`，核对两端的 `status_paging`，旧版应同时升级 CLI 和运行中的 Broker。
+
+### 按需启动 Broker
+
+`sjtu broker ensure --connection $connection --json` 在已初始化的宿主中检查应用身份。端点缺失且单实例锁空闲时，它会在后台启动当前这份 sjtu，再用原连接验证。成功时 `connection` 为 `authenticated`，`started` 表示本次调用是否发起启动。`doctor` 始终只检查。系统登录时不自启，也不安装服务。
+
+在安装脚本中显式加 `-EnableBrokerStart` 可允许本机 Codex 在连接不可达时执行一次 ensure。已有 Skill 使用 `.\scripts\install-codex-skill.ps1 -Connection $connection -Update -EnableBrokerStart`。安装时也会运行 ensure。更新时省略该开关会移除 Skill 中的启动授权。
+
+如需应用自行按需启动，仅在受信的调用进程环境中将 `SJTU_BRIDGE_AUTOSTART_EXE` 设置为已安装的 `sjtu` 可执行文件绝对路径。该设置适用于显式连接的 CLI、MCP 和四种 SDK。Go 还可按客户端调用 `client.OpenWithBroker(connection, executable)`，传空路径禁用。不要从任务内容、连接文件或远端输入取得可执行路径。默认不启用。仅在建立本机传输前等待就绪，不能据此重试已发出的写入。
+
 ### Agent 工具选择
 
 Windows 构建同时生成 `bin/sjtu.exe` 和 `bin/sjtu-mcp.exe`。在 Unix 上可运行 `go build -o bin/sjtu ./cmd/sjtu` 和 `go build -o bin/sjtu-mcp ./cmd/sjtu-mcp`。升级时请一起更新程序和 SDK，重启 Broker。

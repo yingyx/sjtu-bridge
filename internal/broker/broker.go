@@ -122,6 +122,15 @@ func Run(ctx context.Context) error {
 		return contracts.Fail("BROKER_UNAVAILABLE", "Another Broker holds the singleton lock")
 	}
 	defer unlock()
+	audit := &storage.Audit{Path: filepath.Join(d, "audit.jsonl")}
+	run := beginRun(d, audit)
+	err := serveLocked(ctx, d, run)
+	run.finish(err)
+	return err
+}
+
+func serveLocked(ctx context.Context, d string, run *runRecord) error {
+	audit := run.audit
 	s, e := storage.Open(d, storage.SystemKeyring{})
 	if e != nil {
 		return e
@@ -141,7 +150,6 @@ func Run(ctx context.Context) error {
 	}
 	upstream := transport.NewSecure(canvas.Host, canvas.Allowed)
 	defer upstream.Close()
-	audit := &storage.Audit{Path: filepath.Join(d, "audit.jsonl")}
 	maintenanceCtx, stopMaintenance := context.WithCancel(ctx)
 	defer stopMaintenance()
 	go audit.Maintain(maintenanceCtx)
@@ -183,6 +191,7 @@ func Run(ctx context.Context) error {
 	ai, closeAI := transcribe.New()
 	defer closeAI()
 	b.Engine.CampusProviders = map[string]domain.Campus{"acmoj": acmojService, "fitness": fitnessService, "teaching": teachingService, "sjtumail": mailService, "activity": activityService, "dekt": dektService, "electric": electricService, "bath": bathService, "jcourse": jcourseService, "pan": panService, "shuiyuan": forumService, "mlearning": ml, "campuscard": card, "calendar": cal, "myportal": my, "meeting": meet, "transcribe": ai}
+	run.serving = true
 	return b.Serve(ctx, l)
 }
 func (b *Broker) Serve(ctx context.Context, l net.Listener) error {
@@ -214,6 +223,19 @@ func (b *Broker) Handler() http.Handler {
 	mux := http.NewServeMux()
 	b.registerContent(mux)
 	b.registerSessions(mux)
+	// Authenticate without expanding the grant catalog or reading credentials.
+	mux.HandleFunc("/v1/doctor", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			writeError(w, contracts.Fail("PERMISSION_DENIED", "Method denied"))
+			return
+		}
+		if err := b.Store.PublishApplication(bearer(r), func() error {
+			writeJSON(w, local.Build())
+			return nil
+		}); err != nil {
+			writeError(w, err)
+		}
+	})
 	mux.HandleFunc("/v1/capabilities", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" {
 			writeError(w, contracts.Fail("PERMISSION_DENIED", "Method denied"))

@@ -50,7 +50,7 @@ fn public_and_closed_sessions() -> Result<()> {
             .err()
             .unwrap()
             .code,
-        "CLIENT_UNAUTHORIZED"
+        "CONNECTION_NOT_FOUND"
     );
     Ok(())
 }
