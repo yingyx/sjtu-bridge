@@ -18,6 +18,8 @@ broker-run.json
 .env
 .env.*
 !.env.example
+# Publish setup instructions alongside the README.
+!/docs/GUIDE.md
 # Public contract index is generated and checked with the SDK sources.
 !/sdk/QUERIES.md
 # Distribute the generic skill only. Host paths are added outside the checkout.
