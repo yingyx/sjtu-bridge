@@ -43,11 +43,11 @@ func submissionFeedback(raw []byte, out *contracts.CanvasRecord) error {
 	for _, a := range v.Attachments {
 		id := string(a.ID)
 		mt, _, e := mime.ParseMediaType(a.ContentType)
-		if !numeric.MatchString(id) || seen[id] || a.DisplayName == "" || len(a.DisplayName) > 2048 || a.Size < 0 || e != nil {
+		if !numeric.MatchString(id) || seen[id] || a.DisplayName == "" || len(a.DisplayName) > 2048 || a.Size == nil || *a.Size < 0 || e != nil {
 			return bad()
 		}
 		seen[id] = true
-		out.Attachments = append(out.Attachments, contracts.CanvasAttachment{ID: id, Name: cleanCanvasText(a.DisplayName), Size: a.Size, MIMEType: mt})
+		out.Attachments = append(out.Attachments, contracts.CanvasAttachment{ID: id, Name: cleanCanvasText(a.DisplayName), Size: *a.Size, MIMEType: mt})
 	}
 	seen = map[string]bool{}
 	for _, c := range v.Comments {

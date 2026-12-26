@@ -26,7 +26,7 @@ type fileMetadata struct {
 	DisplayName string      `json:"display_name"`
 	Filename    string      `json:"filename"`
 	ContentType string      `json:"content-type"`
-	Size        int64       `json:"size"`
+	Size        *int64      `json:"size"`
 	UpdatedAt   string      `json:"updated_at"`
 	ModifiedAt  string      `json:"modified_at"`
 	UUID        string      `json:"uuid"`
@@ -188,8 +188,8 @@ func (s Service) scopedContent(ctx context.Context, secret []byte, scope contrac
 	if e != nil {
 		return fail(e)
 	}
-	if strictjson.Decode(r.Body, &f) != nil || string(f.ID) != key.FileID || f.Locked || f.Hidden || f.Size < 0 || f.Size > contracts.MaxContentBytes {
-		return fail(contracts.Fail("UPSTREAM_CHANGED", "Canvas file content metadata is invalid or locked"))
+	if err := decodeContentMetadata(r.Body, key.FileID, &f); err != nil {
+		return fail(err)
 	}
 	if _, e = time.Parse(time.RFC3339, f.UpdatedAt); e != nil {
 		return fail(contracts.Fail("UPSTREAM_CHANGED", "Canvas file version is unavailable"))
@@ -206,7 +206,7 @@ func (s Service) scopedContent(ctx context.Context, secret []byte, scope contrac
 	if len(name) == 0 || len(name) > 255 || name != path.Base(name) || strings.ContainsAny(name, `/\`) {
 		return fail(contracts.Fail("UPSTREAM_CHANGED", "Canvas file name is invalid"))
 	}
-	info = domain.ContentObject{Name: name, MIMEType: mt, Size: f.Size, Version: fileVersion(f)}
+	info = domain.ContentObject{Name: name, MIMEType: mt, Size: *f.Size, Version: fileVersion(f)}
 	return p, f, info, nil
 }
 
@@ -312,7 +312,7 @@ func (s Service) ReadContent(ctx context.Context, secret []byte, scope contracts
 		return out, e
 	}
 	var current fileMetadata
-	if strictjson.Decode(verify.Body, &current) != nil || current.Locked || current.Hidden || fileVersion(current) != info.Version {
+	if decodeContentMetadata(verify.Body, key.FileID, &current) != nil || fileVersion(current) != info.Version {
 		return out, contracts.Fail("CONTENT_CHANGED", "Canvas file changed during transfer")
 	}
 	after, e := p.identity(ctx)
@@ -326,7 +326,26 @@ func (s Service) ReadContent(ctx context.Context, secret []byte, scope contracts
 	return out, nil
 }
 
+func decodeContentMetadata(body []byte, id string, f *fileMetadata) error {
+	if strictjson.Decode(body, f) != nil {
+		return contracts.Fail("UPSTREAM_CHANGED", "Canvas file metadata format is invalid")
+	}
+	if string(f.ID) != id {
+		return contracts.Fail("UPSTREAM_CHANGED", "Canvas returned a different file ID")
+	}
+	if f.Locked || f.Hidden {
+		return contracts.Fail("CONTENT_RESTRICTED", "Canvas file is locked or hidden for this user")
+	}
+	if f.Size == nil || *f.Size < 0 {
+		return contracts.Fail("UPSTREAM_CHANGED", "Canvas file size is missing or invalid")
+	}
+	if *f.Size > contracts.MaxContentBytes {
+		return contracts.Fail("CONTENT_TOO_LARGE", "Canvas file exceeds the Bridge content limit")
+	}
+	return nil
+}
+
 func fileVersion(f fileMetadata) string {
-	version := sha256.Sum256([]byte(fmt.Sprintf("%s\n%s\n%d\n%s\n%s", string(f.ID), f.UUID, f.Size, f.UpdatedAt, f.ModifiedAt)))
+	version := sha256.Sum256([]byte(fmt.Sprintf("%s\n%s\n%d\n%s\n%s", string(f.ID), f.UUID, *f.Size, f.UpdatedAt, f.ModifiedAt)))
 	return hex.EncodeToString(version[:])
 }

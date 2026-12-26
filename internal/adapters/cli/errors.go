@@ -148,6 +148,10 @@ func presentError(cmd *cobra.Command, err error) *cliError {
 			e.Hint = "上游可能已完成写入；先在官网核对指定路径，不能直接重试。"
 		case "CONFLICT":
 			e.Hint = "目标已存在；本能力禁止覆盖，请核对路径。"
+		case "CONTENT_RESTRICTED":
+			e.Hint = "Canvas 限制访问该文件，请在原课程核对开放时间与可见性，不要更换身份或绕过限制。"
+		case "CONTENT_TOO_LARGE":
+			e.Hint = "内容超出传输上限，请通过官方入口获取。"
 		case "CONTENT_UNAVAILABLE", "CONTENT_CHANGED":
 			e.Hint = "使用同一应用连接，向原业务能力重新取得内容引用。"
 		case "STATUS_CHANGED":

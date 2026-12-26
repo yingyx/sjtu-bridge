@@ -26,6 +26,21 @@ func (f contentGetter) GetBounded(_ context.Context, u *url.URL, h http.Header, 
 
 const fileJSON = `{"id":9,"display_name":"合成课件.txt","content-type":"text/plain","size":4,"updated_at":"2030-01-01T00:00:00Z","url":"https://oc.sjtu.edu.cn/files/9/download?verifier=SYNTHETIC_TICKET"}`
 
+func TestFileMetadataFailureReasons(t *testing.T) {
+	for _, tc := range []struct{ body, code string }{
+		{`{"id":9,"locked_for_user":true}`, "CONTENT_RESTRICTED"},
+		{`{"id":9,"hidden_for_user":true,"size":0}`, "CONTENT_RESTRICTED"},
+		{`{"id":9,"size":1073741825}`, "CONTENT_TOO_LARGE"},
+		{`{"id":9,"size":null}`, "UPSTREAM_CHANGED"},
+		{`{"id":10,"size":1}`, "UPSTREAM_CHANGED"},
+	} {
+		err := decodeContentMetadata([]byte(tc.body), "9", &fileMetadata{})
+		if e, ok := err.(*contracts.Error); !ok || e.Code != tc.code {
+			t.Fatalf("expected %s, got %v", tc.code, err)
+		}
+	}
+}
+
 func TestCanvasFileContentCourseAttachmentAndBoundedRange(t *testing.T) {
 	for _, assignment := range []string{"", "5"} {
 		t.Run("assignment="+assignment, func(t *testing.T) {
